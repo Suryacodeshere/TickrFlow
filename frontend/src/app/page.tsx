@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Calendar, MapPin, Ticket, LogIn, LogOut, ArrowRight, ClipboardList, 
-  Eye, Check, ChevronRight, Activity, X, ShieldCheck, Zap, Sparkles, Clock
+  Eye, Check, ChevronRight, Activity, X, ShieldCheck, Zap, Sparkles, Clock, Menu
 } from 'lucide-react';
 
 interface Event {
@@ -50,6 +50,7 @@ export default function LandingPage() {
   const [showBookingsModal, setShowBookingsModal] = useState(false);
   const [selectedQR, setSelectedQR] = useState<string | null>(null);
   const [activeControlSlide, setActiveControlSlide] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { user, logout, getAuthHeaders } = useAuth();
   const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
@@ -156,7 +157,7 @@ export default function LandingPage() {
         transition={{ duration: 0.8, ease: smoothEase }}
         className="sticky top-0 z-50 w-full bg-black/80 backdrop-blur-md border-b border-white/[0.04]"
       >
-        <div className="max-w-[1440px] mx-auto px-6 sm:px-12 h-20 flex items-center justify-between">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-12 h-20 flex items-center justify-between">
           {/* Logo matching realticket typographic mark */}
           <Link href="/" className="flex items-center gap-1 group">
             <span className="font-medium text-2xl tracking-tighter text-white lowercase">
@@ -164,8 +165,8 @@ export default function LandingPage() {
             </span>
           </Link>
           
-          {/* Clean RealTicket Right Nav Items */}
-          <div className="flex items-center gap-6 sm:gap-10 text-sm font-normal text-white">
+          {/* Desktop Navigation Links */}
+          <div className="hidden md:flex items-center gap-6 lg:gap-10 text-sm font-normal text-white">
             <a href="#overview" className="hover:opacity-75 transition-opacity">Overview</a>
             <a href="#organizers" className="hover:opacity-75 transition-opacity">Organizers</a>
             <a href="#fans" className="hover:opacity-75 transition-opacity">Fans</a>
@@ -173,7 +174,7 @@ export default function LandingPage() {
             
             {/* User authentication & controls */}
             {user ? (
-              <div className="flex items-center gap-3 pl-2 sm:pl-4 border-l border-white/20">
+              <div className="flex items-center gap-3 pl-4 border-l border-white/20">
                 {user.role === 'ORGANIZER' && (
                   <Link 
                     href="/dashboard" 
@@ -210,8 +211,109 @@ export default function LandingPage() {
               </Link>
             )}
           </div>
+
+          {/* Mobile Hamburger Toggle */}
+          <div className="flex items-center gap-3 md:hidden">
+            {user?.role === 'ATTENDEE' && (
+              <button 
+                onClick={() => { setShowBookingsModal(true); fetchMyBookings(); }}
+                className="text-xs font-semibold px-3 py-1.5 rounded-full border border-white/20 bg-white/5 text-white flex items-center gap-1 cursor-pointer"
+              >
+                <ClipboardList className="h-3.5 w-3.5 text-[#d7f3f6]" />
+                <span>Tickets</span>
+              </button>
+            )}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="p-2 rounded-full border border-white/15 bg-white/5 text-white/80 hover:text-white focus:outline-none cursor-pointer"
+              aria-label="Toggle Navigation Menu"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
-      </motion.header>
+
+        {/* Mobile Slide-Down Menu Drawer */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.3, ease: smoothEase }}
+              className="md:hidden border-t border-white/10 bg-black/95 backdrop-blur-2xl overflow-hidden px-6 py-6 space-y-4"
+            >
+              <nav className="flex flex-col space-y-3 text-sm font-medium text-white/80">
+                <a 
+                  href="#overview" 
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="hover:text-white py-1 transition-colors"
+                >
+                  Overview
+                </a>
+                <a 
+                  href="#organizers" 
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="hover:text-white py-1 transition-colors"
+                >
+                  Organizers
+                </a>
+                <a 
+                  href="#fans" 
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="hover:text-white py-1 transition-colors"
+                >
+                  Fans
+                </a>
+                <a 
+                  href="#events" 
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="hover:text-white py-1 transition-colors"
+                >
+                  Live Events
+                </a>
+              </nav>
+
+              <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+                {user ? (
+                  <div className="flex items-center justify-between w-full">
+                    <div className="text-xs">
+                      <p className="font-semibold text-white">{user.name}</p>
+                      <p className="text-white/40 text-[10px]">{user.role}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {user.role === 'ORGANIZER' && (
+                        <Link
+                          href="/dashboard"
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="text-xs font-semibold px-4 py-2 rounded-full border border-white/20 bg-white/10 text-white"
+                        >
+                          Dashboard
+                        </Link>
+                      )}
+                      <button
+                        onClick={() => { logout(); setMobileMenuOpen(false); }}
+                        className="text-xs text-white/60 hover:text-white flex items-center gap-1 py-1"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full text-center text-xs font-semibold py-3 rounded-full border border-white/25 bg-white text-black"
+                  >
+                    Sign In
+                  </Link>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.header>"
 
       {/* 2. RealTicket HERO SECTION with Fluid Motion & Parallax Curves */}
       <section className="relative w-full min-h-[90vh] flex items-center justify-center overflow-hidden py-12 lg:py-20">

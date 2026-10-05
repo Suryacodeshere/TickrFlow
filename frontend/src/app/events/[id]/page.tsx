@@ -499,14 +499,14 @@ export default function EventBookingPage() {
           </div>
 
           {/* Seat Grid Layout */}
-          <div className="space-y-4 w-full flex flex-col items-center overflow-x-auto pb-6">
+          <div className="space-y-3 sm:space-y-4 w-full flex flex-col items-center overflow-x-auto touch-scroll pb-6">
             {Array.from(new Set(event.seats.map(s => s.row))).sort().map((rowName) => {
               const rowSeats = event.seats.filter(s => s.row === rowName).sort((a,b) => a.number - b.number);
               return (
-                <div key={rowName} className="flex items-center gap-4 shrink-0">
-                  <span className="w-6 text-xs font-bold text-white/40 text-center uppercase tracking-wider">{rowName}</span>
+                <div key={rowName} className="flex items-center gap-2 sm:gap-4 shrink-0">
+                  <span className="w-5 sm:w-6 text-[10px] sm:text-xs font-bold text-white/40 text-center uppercase tracking-wider">{rowName}</span>
                   
-                  <div className="flex gap-2.5">
+                  <div className="flex gap-1.5 sm:gap-2.5">
                     {rowSeats.map((seat) => {
                       const isSelected = selectedSeatIds.includes(seat.id);
                       const isOtherLocked = seat.isLocked && seat.lockedBy !== String(user?.id);
@@ -527,7 +527,7 @@ export default function EventBookingPage() {
                           key={seat.id}
                           disabled={isBooked || isOtherLocked || isLocked}
                           onClick={() => toggleSeatSelection(seat)}
-                          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl text-xs font-semibold transition-all flex items-center justify-center cursor-pointer ${seatColorClass}`}
+                          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center cursor-pointer ${seatColorClass}`}
                           title={`${seat.category} Row ${seat.row} Seat ${seat.number} - ₹${seat.price}`}
                         >
                           {isBooked ? 'x' : seat.number}
@@ -582,7 +582,7 @@ export default function EventBookingPage() {
                     Selected Seats ({selectedSeats.length})
                   </p>
                   
-                  <div className="max-h-44 overflow-y-auto space-y-2 pr-1">
+                  <div className="max-h-44 overflow-y-auto space-y-2 pr-1 touch-scroll">
                     {selectedSeats.map(s => (
                       <div key={s.id} className="flex justify-between items-center bg-white/[0.03] p-3 rounded-2xl border border-white/5 text-sm">
                         <div>
@@ -637,6 +637,42 @@ export default function EventBookingPage() {
             )}
           </div>
         </div>
+
+        {/* Mobile Sticky Floating Dock Bar (shows when seats are selected or locked) */}
+        {(selectedSeatIds.length > 0 || isLocked) && (
+          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 p-4 bg-black/95 border-t border-white/15 backdrop-blur-2xl bottom-dock-shadow pb-safe flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[10px] text-white/50 uppercase font-bold tracking-widest">
+                {timerActive ? `Hold Open (${formatTimer(timeLeft)})` : `${selectedSeats.length} Seats Selected`}
+              </p>
+              <p className="text-xl font-bold text-white">₹{totalPrice}</p>
+            </div>
+
+            <div className="flex-1 max-w-[210px]">
+              {!isLocked ? (
+                <button
+                  onClick={handleAcquireLocks}
+                  className="w-full py-3 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
+                >
+                  <span>Reserve</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  disabled={paymentLoading || paymentSuccess}
+                  onClick={handleCheckout}
+                  className="w-full py-3 rounded-full bg-gradient-to-r from-[#3fe5a4] to-[#68c6f5] text-black font-extrabold text-xs uppercase tracking-wider transition-all flex items-center justify-center cursor-pointer shadow-lg"
+                >
+                  {paymentLoading ? (
+                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    'Pay Now'
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Simulated Payment Modal */}
