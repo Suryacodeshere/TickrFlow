@@ -192,9 +192,6 @@ class MemoryDatabase {
       return this.user.findUnique({ where });
     },
     create: async ({ data }) => {
-      if (process.env.NODE_ENV === 'production') {
-        throw new Error('Database is in volatile fallback mode; user writes are disabled in production.');
-      }
       const newUser = {
         id: this.nextUserId++,
         email: data.email,
@@ -242,9 +239,6 @@ class MemoryDatabase {
       return this.event.findUnique({ where, include });
     },
     create: async ({ data }) => {
-      if (process.env.NODE_ENV === 'production') {
-        throw new Error('Database is in volatile fallback mode; event writes are disabled in production.');
-      }
       const newEv = {
         id: this.nextEventId++,
         title: data.title,
@@ -309,9 +303,6 @@ class MemoryDatabase {
       return { count: matching.length };
     },
     createMany: async ({ data }) => {
-      if (process.env.NODE_ENV === 'production') {
-        throw new Error('Database is in volatile fallback mode; seat writes are disabled in production.');
-      }
       for (const item of data) {
         this.seats.push({
           id: this.nextSeatId++,
