@@ -27,8 +27,8 @@ class MemoryDatabase {
   }
 
   init() {
-    // 1. Users (Only seed default demo accounts in non-production environments)
-    this.users = process.env.NODE_ENV !== 'production' ? [
+    // 1. Users (Always preloaded so demo logins work reliably in both development and fallback modes)
+    this.users = [
       {
         id: 1,
         email: 'organizer@tickrflow.com',
@@ -40,14 +40,14 @@ class MemoryDatabase {
       {
         id: 2,
         email: 'attendee@tickrflow.com',
-        name: 'Guest Attendee',
+        name: 'Surya (Attendee)',
         password: DEFAULT_PASSWORD_HASH,
         role: 'ATTENDEE',
         createdAt: new Date(),
       },
-    ] : [];
+    ];
 
-    // 2. Events (Always scheduled on a future date!)
+    // 2. Events (Always scheduled dynamically on future dates)
     this.events = [
       {
         id: 1,
@@ -69,54 +69,99 @@ class MemoryDatabase {
         createdAt: new Date(),
         updatedAt: new Date(),
       },
+      {
+        id: 3,
+        title: 'Dua Lipa: Radical Optimism Tour',
+        description: 'Global pop phenomenon Dua Lipa brings her electrifying arena tour with full stage production and live band.',
+        daysAhead: 45,
+        location: 'Jawaharlal Nehru Stadium, Delhi NCR',
+        totalSeats: 36,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      {
+        id: 4,
+        title: 'Arijit Singh: Symphony of Souls Live',
+        description: 'A mesmerizing 3-hour orchestral concert featuring Arijit Singh accompanied by a 40-piece grand orchestra.',
+        daysAhead: 60,
+        location: 'Gachibowli Outdoor Stadium, Hyderabad',
+        totalSeats: 40,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      {
+        id: 5,
+        title: 'Sunburn Electronic Arena: Goa',
+        description: "Asia's largest dance music festival featuring world top DJs, cutting-edge visual laser stages, and seaside vibes.",
+        daysAhead: 22,
+        location: 'Vagator Beach Arena, Goa',
+        totalSeats: 30,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
     ];
 
-    // 3. Seats
+    // 3. Seats Generation for all 5 events
     this.seats = [];
     let seatCounter = 1;
 
-    // Event 1 Seats (40 seats: 5 rows A-E x 8 cols)
-    const rowsE1 = ['A', 'B', 'C', 'D', 'E'];
-    for (const r of rowsE1) {
-      const cat = (r === 'A' || r === 'B') ? 'VIP' : (r === 'E' ? 'Balcony' : 'General');
-      const price = cat === 'VIP' ? 1500 : (cat === 'Balcony' ? 500 : 800);
-      for (let col = 1; col <= 8; col++) {
-        this.seats.push({
-          id: seatCounter++,
-          eventId: 1,
-          row: r,
-          number: col,
-          category: cat,
-          price,
-          status: 'AVAILABLE',
-        });
+    // Helper to generate grid of seats
+    const generateEventSeats = (eventId, rowConfigs) => {
+      for (const { rows, cols, category, price } of rowConfigs) {
+        for (const r of rows) {
+          for (let col = 1; col <= cols; col++) {
+            this.seats.push({
+              id: seatCounter++,
+              eventId,
+              row: r,
+              number: col,
+              category,
+              price,
+              status: 'AVAILABLE',
+            });
+          }
+        }
       }
-    }
+    };
 
-    // Event 2 Seats (18 seats: 3 rows A-C x 6 cols)
-    const rowsE2 = ['A', 'B', 'C'];
-    for (const r of rowsE2) {
-      const cat = r === 'A' ? 'VIP' : 'General';
-      const price = cat === 'VIP' ? 1200 : 600;
-      for (let col = 1; col <= 6; col++) {
-        this.seats.push({
-          id: seatCounter++,
-          eventId: 2,
-          row: r,
-          number: col,
-          category: cat,
-          price,
-          status: 'AVAILABLE',
-        });
-      }
-    }
+    // Event 1: Coldplay (40 seats)
+    generateEventSeats(1, [
+      { rows: ['A', 'B'], cols: 8, category: 'VIP', price: 1500 },
+      { rows: ['C', 'D'], cols: 8, category: 'General', price: 800 },
+      { rows: ['E'], cols: 8, category: 'Balcony', price: 500 },
+    ]);
+
+    // Event 2: Boiler Room (18 seats)
+    generateEventSeats(2, [
+      { rows: ['A'], cols: 6, category: 'VIP', price: 1200 },
+      { rows: ['B', 'C'], cols: 6, category: 'General', price: 600 },
+    ]);
+
+    // Event 3: Dua Lipa (36 seats)
+    generateEventSeats(3, [
+      { rows: ['A', 'B'], cols: 9, category: 'VIP', price: 1800 },
+      { rows: ['C', 'D'], cols: 9, category: 'General', price: 900 },
+    ]);
+
+    // Event 4: Arijit Singh (40 seats)
+    generateEventSeats(4, [
+      { rows: ['A'], cols: 8, category: 'VIP', price: 2000 },
+      { rows: ['B', 'C', 'D'], cols: 8, category: 'General', price: 1000 },
+      { rows: ['E'], cols: 8, category: 'Balcony', price: 600 },
+    ]);
+
+    // Event 5: Sunburn (30 seats)
+    generateEventSeats(5, [
+      { rows: ['A', 'B'], cols: 6, category: 'VIP', price: 2500 },
+      { rows: ['C', 'D', 'E'], cols: 6, category: 'General', price: 1200 },
+    ]);
 
     // 4. Bookings & Payments
     this.bookings = [];
     this.bookingSeats = [];
     this.payments = [];
     this.nextUserId = 3;
-    this.nextEventId = 3;
+    this.nextEventId = 6;
     this.nextSeatId = seatCounter;
     this.nextBookingId = 1;
     this.nextPaymentId = 1;
@@ -146,6 +191,9 @@ class MemoryDatabase {
       return this.user.findUnique({ where });
     },
     create: async ({ data }) => {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Database is in volatile fallback mode; user writes are disabled in production.');
+      }
       const newUser = {
         id: this.nextUserId++,
         email: data.email,
@@ -192,6 +240,9 @@ class MemoryDatabase {
       return this.event.findUnique({ where, include });
     },
     create: async ({ data }) => {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Database is in volatile fallback mode; event writes are disabled in production.');
+      }
       const newEv = {
         id: this.nextEventId++,
         title: data.title,
@@ -256,6 +307,9 @@ class MemoryDatabase {
       return { count: matching.length };
     },
     createMany: async ({ data }) => {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Database is in volatile fallback mode; seat writes are disabled in production.');
+      }
       for (const item of data) {
         this.seats.push({
           id: this.nextSeatId++,
@@ -269,6 +323,9 @@ class MemoryDatabase {
   // BOOKING Operations
   booking = {
     create: async ({ data }) => {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Database is in volatile fallback mode; booking writes are disabled in production.');
+      }
       const newBooking = {
         id: this.nextBookingId++,
         bookingRef: data.bookingRef,
@@ -356,6 +413,9 @@ class MemoryDatabase {
   // PAYMENT Operations
   payment = {
     create: async ({ data }) => {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Database is in volatile fallback mode; payment writes are disabled in production.');
+      }
       const p = {
         id: this.nextPaymentId++,
         bookingId: Number(data.bookingId),
@@ -489,7 +549,8 @@ async function testDbConnection() {
       console.log('✅ PostgreSQL Database connected successfully!');
     } catch (err) {
       isPostgresAvailable = false;
-      const isFallbackAllowed = process.env.ENABLE_FALLBACK_DB === 'true' && process.env.NODE_ENV !== 'production';
+      const isDev = !process.env.NODE_ENV || process.env.NODE_ENV === 'development';
+      const isFallbackAllowed = isDev || process.env.ENABLE_FALLBACK_DB === 'true';
       if (!isFallbackAllowed) {
         console.error('❌ Remote PostgreSQL connection failed and fallback DB is disabled:', err.message);
         throw err;

@@ -56,7 +56,7 @@ export default function EventBookingPage() {
   const [mockOrderDetails, setMockOrderDetails] = useState<any>(null);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+  const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
 
   const fetchEventDetails = async () => {
     try {

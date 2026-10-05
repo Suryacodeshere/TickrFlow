@@ -1,10 +1,19 @@
+import dotenv from 'dotenv';
+dotenv.config();
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { OAuth2Client } from 'google-auth-library';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'tickrflow-secret-jwt-token-key';
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+let googleClient = null;
+
+function getGoogleClient() {
+  if (!googleClient) {
+    googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+  }
+  return googleClient;
+}
 
 export async function signup(req, res) {
   try {
@@ -108,29 +117,43 @@ export async function googleLogin(req, res) {
 
     const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 
-    if (GOOGLE_CLIENT_ID && !isMock) {
+    if (isMock) {
+      // Mock login strictly disallowed in production or when not explicitly enabled via ALLOW_MOCK_AUTH
+      const isMockAllowed = process.env.NODE_ENV !== 'production' && process.env.ALLOW_MOCK_AUTH === 'true';
+      if (!isMockAllowed) {
+        return res.status(403).json({ error: 'Mock Google login is disabled' });
+      }
+      if (!userEmail) {
+        return res.status(400).json({ error: 'Email is required for mock Google login' });
+      }
+    } else {
       if (!token) {
         return res.status(400).json({ error: 'Google credential token is required' });
       }
 
-      // Verify Google ID Token securely using the official library
-      const ticket = await googleClient.verifyIdToken({
-        idToken: token,
-        audience: GOOGLE_CLIENT_ID,
-      });
-      const payload = ticket.getPayload();
+      if (!GOOGLE_CLIENT_ID) {
+        return res.status(500).json({ error: 'Google OAuth client ID is not configured on the server' });
+      }
 
-      if (!payload) {
-        return res.status(400).json({ error: 'Failed to verify Google authentication ID token' });
+      let payload;
+      try {
+        const client = getGoogleClient();
+        const ticket = await client.verifyIdToken({
+          idToken: token,
+          audience: GOOGLE_CLIENT_ID,
+        });
+        payload = ticket.getPayload();
+      } catch (verifyErr) {
+        console.error('Google token verification failed:', verifyErr.message);
+        return res.status(401).json({ error: 'Invalid or expired Google authentication token' });
+      }
+
+      if (!payload || !payload.email) {
+        return res.status(401).json({ error: 'Failed to verify Google authentication ID token' });
       }
 
       userEmail = payload.email;
-      userName = payload.name;
-    } else {
-      // Mock Login Mode
-      if (!userEmail) {
-        return res.status(400).json({ error: 'Email is required for mock Google login' });
-      }
+      userName = payload.name || payload.email.split('@')[0];
     }
 
     // Find or create user
@@ -153,12 +176,15 @@ export async function googleLogin(req, res) {
       });
       console.log(`👤 Registered new Google user: ${userEmail}`);
     } else if (userName && user.name !== userName) {
-      // Always sync the real name from Google on every login
-      user = await prisma.user.update({
-        where: { email: userEmail },
-        data: { name: userName }
-      });
-      console.log(`✏️ Updated Google user name: ${userEmail} → ${userName}`);
+      try {
+        user = await prisma.user.update({
+          where: { email: userEmail },
+          data: { name: userName }
+        });
+        console.log(`✏️ Updated Google user name: ${userEmail} → ${userName}`);
+      } catch (updateErr) {
+        console.warn('Could not update user name:', updateErr.message);
+      }
     }
 
     // Generate JWT token
@@ -178,7 +204,8 @@ export async function googleLogin(req, res) {
       }
     });
   } catch (error) {
-    console.error('Google login controller error:', error);
-    res.status(500).json({ error: 'Failed to complete Google authentication' });
+    console.error('Google authentication internal error:', error);
+    res.status(500).json({ error: 'Authentication service temporarily unavailable' });
   }
 }
+

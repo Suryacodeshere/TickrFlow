@@ -52,7 +52,7 @@ export default function LandingPage() {
   const [activeControlSlide, setActiveControlSlide] = useState(0);
 
   const { user, logout, getAuthHeaders } = useAuth();
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+  const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
 
   useEffect(() => {
     if (!user) {

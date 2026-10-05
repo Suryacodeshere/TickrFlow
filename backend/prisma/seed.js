@@ -130,6 +130,100 @@ async function main() {
   await prisma.seat.createMany({ data: seatsEvent2 });
   console.log(`🎧 Created Event: "${event2.title}" with 18 seats.`);
 
+  // 5. Create Event 3: Dua Lipa Tour
+  const duaDate = new Date();
+  duaDate.setDate(duaDate.getDate() + 45);
+
+  const event3 = await prisma.event.create({
+    data: {
+      title: 'Dua Lipa: Radical Optimism Tour',
+      description: 'Global pop phenomenon Dua Lipa brings her electrifying arena tour with full stage production and live band.',
+      date: duaDate,
+      location: 'Jawaharlal Nehru Stadium, Delhi NCR',
+      totalSeats: 36
+    }
+  });
+
+  const seatsEvent3 = [];
+  for (const row of ['A', 'B', 'C', 'D']) {
+    const isVip = row === 'A' || row === 'B';
+    for (let col = 1; col <= 9; col++) {
+      seatsEvent3.push({
+        eventId: event3.id,
+        row,
+        number: col,
+        category: isVip ? 'VIP' : 'General',
+        price: isVip ? 1800 : 900,
+        status: 'AVAILABLE'
+      });
+    }
+  }
+  await prisma.seat.createMany({ data: seatsEvent3 });
+  console.log(`💃 Created Event: "${event3.title}" with 36 seats.`);
+
+  // 6. Create Event 4: Arijit Singh Live
+  const arijitDate = new Date();
+  arijitDate.setDate(arijitDate.getDate() + 60);
+
+  const event4 = await prisma.event.create({
+    data: {
+      title: 'Arijit Singh: Symphony of Souls Live',
+      description: 'A mesmerizing 3-hour orchestral concert featuring Arijit Singh accompanied by a 40-piece grand orchestra.',
+      date: arijitDate,
+      location: 'Gachibowli Outdoor Stadium, Hyderabad',
+      totalSeats: 40
+    }
+  });
+
+  const seatsEvent4 = [];
+  for (const row of ['A', 'B', 'C', 'D', 'E']) {
+    const cat = row === 'A' ? 'VIP' : (row === 'E' ? 'Balcony' : 'General');
+    const price = cat === 'VIP' ? 2000 : (cat === 'Balcony' ? 600 : 1000);
+    for (let col = 1; col <= 8; col++) {
+      seatsEvent4.push({
+        eventId: event4.id,
+        row,
+        number: col,
+        category: cat,
+        price,
+        status: 'AVAILABLE'
+      });
+    }
+  }
+  await prisma.seat.createMany({ data: seatsEvent4 });
+  console.log(`🎻 Created Event: "${event4.title}" with 40 seats.`);
+
+  // 7. Create Event 5: Sunburn Goa
+  const sunburnDate = new Date();
+  sunburnDate.setDate(sunburnDate.getDate() + 22);
+
+  const event5 = await prisma.event.create({
+    data: {
+      title: 'Sunburn Electronic Arena: Goa',
+      description: "Asia's largest dance music festival featuring world top DJs, cutting-edge visual laser stages, and seaside vibes.",
+      date: sunburnDate,
+      location: 'Vagator Beach Arena, Goa',
+      totalSeats: 30
+    }
+  });
+
+  const seatsEvent5 = [];
+  for (const row of ['A', 'B', 'C', 'D', 'E']) {
+    const isVip = row === 'A' || row === 'B';
+    for (let col = 1; col <= 6; col++) {
+      seatsEvent5.push({
+        eventId: event5.id,
+        row,
+        number: col,
+        category: isVip ? 'VIP' : 'General',
+        price: isVip ? 2500 : 1200,
+        status: 'AVAILABLE'
+      });
+    }
+  }
+  await prisma.seat.createMany({ data: seatsEvent5 });
+  console.log(`🔥 Created Event: "${event5.title}" with 30 seats.`);
+
   console.log('✅ Seeding completed successfully!');
 }
 

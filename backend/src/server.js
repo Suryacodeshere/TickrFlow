@@ -15,19 +15,36 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 
-// Allowed origins for CORS - accepts stable URL, all preview deployments, and localhost
-const allowedOrigins = [
-  process.env.FRONTEND_URL,
-  'http://localhost:3000',
-];
-
-// Also allow any Vercel preview deployments from this project
+// Robust CORS options validating complete origin URLs
 const corsOptions = {
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
-    if (origin.startsWith('http://localhost')) return callback(null, true);
-    if (process.env.FRONTEND_URL && origin === process.env.FRONTEND_URL) return callback(null, true);
-    if (origin.includes('tickr-flow') && origin.endsWith('.vercel.app')) return callback(null, true);
+    try {
+      const parsed = new URL(origin);
+      const host = parsed.hostname;
+
+      // Allow exact localhost or 127.0.0.1
+      if (host === 'localhost' || host === '127.0.0.1') return callback(null, true);
+
+      // Allow local private network IP addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
+      if (/^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})$/.test(host)) return callback(null, true);
+
+      // Allow exact configured FRONTEND_URL
+      if (process.env.FRONTEND_URL) {
+        try {
+          const frontendParsed = new URL(process.env.FRONTEND_URL);
+          if (parsed.origin === frontendParsed.origin) return callback(null, true);
+        } catch (_) {}
+      }
+
+      // Allow Vercel preview and production deployments owned by TickrFlow / Surya
+      if (host === 'tickrflow.vercel.app' || host.endsWith('-suryas-projects-b65a9565.vercel.app')) {
+        return callback(null, true);
+      }
+
+      if (process.env.NODE_ENV !== 'production') return callback(null, true);
+    } catch (_) {}
+
     callback(new Error(`CORS: Origin ${origin} not allowed`));
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],

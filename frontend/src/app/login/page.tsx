@@ -29,7 +29,8 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const rawBackendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const backendUrl = rawBackendUrl.trim().replace(/\/+$/, '');
       const response = await fetch(`${backendUrl}/api/auth/google`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -43,6 +44,21 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error('Google login error:', err);
       setError(err.message || 'Google Login failed. Please try again.');
+      setSubmitting(false);
+    }
+  };
+
+  const handleQuickDemoLogin = async (demoEmail: string, demoPassword: string) => {
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    setIsLogin(true);
+    setError('');
+    setSubmitting(true);
+    try {
+      await login(demoEmail, demoPassword);
+    } catch (err: any) {
+      setError(err.message || 'Demo Login failed. Please try again.');
+    } finally {
       setSubmitting(false);
     }
   };
@@ -300,29 +316,23 @@ export default function LoginPage() {
 
         {/* Demo Fast Login Buttons */}
         <div className="mt-8 pt-6 border-t border-white/[0.08] space-y-2.5">
-          <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest text-center">Demo Fast Fill</p>
+          <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest text-center">Demo Fast Fill (1-Click Login)</p>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <button
               type="button"
-              onClick={() => {
-                setEmail('attendee@tickrflow.com');
-                setPassword('password123');
-                setIsLogin(true);
-              }}
-              className="py-2.5 px-3 rounded-full border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08] hover:text-white text-center transition-all cursor-pointer font-medium text-[11px]"
+              disabled={submitting}
+              onClick={() => handleQuickDemoLogin('attendee@tickrflow.com', 'password123')}
+              className="py-2.5 px-3 rounded-full border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08] hover:text-white text-center transition-all cursor-pointer font-medium text-[11px] disabled:opacity-50"
             >
-              Attendee Fill
+              Sign in as Attendee
             </button>
             <button
               type="button"
-              onClick={() => {
-                setEmail('organizer@tickrflow.com');
-                setPassword('password123');
-                setIsLogin(true);
-              }}
-              className="py-2.5 px-3 rounded-full border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08] hover:text-white text-center transition-all cursor-pointer font-medium text-[11px]"
+              disabled={submitting}
+              onClick={() => handleQuickDemoLogin('organizer@tickrflow.com', 'password123')}
+              className="py-2.5 px-3 rounded-full border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08] hover:text-white text-center transition-all cursor-pointer font-medium text-[11px] disabled:opacity-50"
             >
-              Organizer Fill
+              Sign in as Organizer
             </button>
           </div>
         </div>

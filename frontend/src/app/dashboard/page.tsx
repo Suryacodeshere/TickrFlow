@@ -44,7 +44,7 @@ export default function DashboardPage() {
   const [cat2Price, setCat2Price] = useState('800');
 
   const [submitting, setSubmitting] = useState(false);
-  const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+  const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
 
   useEffect(() => {
     if (!loading) {
