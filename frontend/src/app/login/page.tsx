@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
-import { Ticket, Mail, Lock, User, ShieldCheck, X } from 'lucide-react';
+import Link from 'next/link';
+import { Ticket, Mail, Lock, User, ShieldCheck, X, ArrowLeft, ArrowRight } from 'lucide-react';
 import Script from 'next/script';
 
 export default function LoginPage() {
@@ -38,7 +39,6 @@ export default function LoginPage() {
       if (!response.ok) {
         throw new Error(data.error || 'Google Sign-In failed');
       }
-      // Use loginWithData to update React state AND localStorage at once
       loginWithData(data.token, data.user);
     } catch (err: any) {
       console.error('Google login error:', err);
@@ -56,7 +56,6 @@ export default function LoginPage() {
             client_id: clientId,
             callback: (response: any) => {
               if (response && response.credential) {
-                // Pass the ID token as the credential
                 handleGoogleLogin('', '', response.credential, false);
               }
             }
@@ -64,7 +63,7 @@ export default function LoginPage() {
           
           (window as any).google.accounts.id.renderButton(
             document.getElementById('googleSignInDiv'),
-            { theme: 'filled_black', size: 'large', width: 350, shape: 'pill' }
+            { theme: 'filled_black', size: 'large', width: 340, shape: 'pill' }
           );
         } catch (err) {
           console.error('Google Sign-In initialization failed:', err);
@@ -72,16 +71,13 @@ export default function LoginPage() {
       }
     };
 
-    // Initialize immediately if script is already loaded
     if (typeof window !== 'undefined' && (window as any).google) {
       initializeGoogle();
     } else if (typeof window !== 'undefined') {
-      // Otherwise wait for the script to load
       (window as any).initializeGoogle = initializeGoogle;
     }
   }, []);
 
-  // Redirect if already logged in
   useEffect(() => {
     if (!loading && user) {
       if (user.role === 'ORGANIZER') {
@@ -112,46 +108,57 @@ export default function LoginPage() {
 
   if (loading || user) {
     return (
-      <div className="flex items-center justify-center min-height-screen h-screen">
-        <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+      <div className="flex items-center justify-center min-h-screen bg-black">
+        <div className="w-12 h-12 border-3 border-[#d7f3f6] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-12 sm:px-6 lg:px-8 bg-slate-950/40">
-      <div className="w-full max-w-md space-y-8 glass-panel p-8 rounded-3xl shadow-2xl border border-white/10 relative overflow-hidden">
-        {/* Glow Effects */}
-        <div className="absolute -top-24 -left-24 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-rose-500/10 rounded-full blur-3xl pointer-events-none"></div>
+    <div className="min-h-screen bg-black text-white flex flex-col justify-between p-6 sm:p-12 selection:bg-[#d7f3f6] selection:text-black">
+      {/* Top Bar */}
+      <div className="max-w-[1440px] mx-auto w-full flex items-center justify-between py-2">
+        <Link 
+          href="/" 
+          className="px-5 py-2 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white text-xs font-medium inline-flex items-center gap-2 group transition-all"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
+          <span>Back to Home</span>
+        </Link>
 
-        <div className="flex flex-col items-center justify-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 mb-4 animate-bounce">
-            <Ticket className="h-8 w-8" />
+        <Link href="/" className="font-medium text-xl tracking-tighter lowercase text-white">
+          tickr<span className="font-bold text-white">flow</span>
+        </Link>
+      </div>
+
+      {/* Main Login Card */}
+      <div className="w-full max-w-md mx-auto my-12 rounded-[40px] border border-white/10 bg-[#0d0d11]/95 backdrop-blur-2xl p-8 sm:p-12 shadow-2xl relative overflow-hidden">
+        <div className="text-center">
+          <div className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#d7f3f6] mb-2">
+            TickrFlow Access
           </div>
-          <h2 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-white via-indigo-200 to-indigo-400 bg-clip-text text-transparent">
-            TickrFlow
+          <h2 className="text-3xl sm:text-4xl font-light tracking-tight text-white">
+            {isLogin ? 'Welcome back' : 'Create account'}
           </h2>
-          <p className="mt-2 text-sm text-slate-400">
-            {isLogin ? 'Log in to reserve your seats' : 'Create an account to start booking'}
+          <p className="mt-2 text-xs text-white/50 font-light">
+            {isLogin ? 'Sign in to access your tickets and reservations' : 'Register to unlock direct primary ticketing access'}
           </p>
         </div>
 
         {error && (
-          <div className="bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm px-4 py-3 rounded-xl">
+          <div className="mt-6 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs px-4 py-3 rounded-2xl">
             {error}
           </div>
         )}
 
-        {/* Official Google Sign-In Button Container */}
-        <div className="mt-6 flex justify-center w-full min-h-[44px]">
+        {/* Official Google Sign-In Container */}
+        <div className="mt-6 flex flex-col items-center justify-center w-full min-h-[44px]">
           <div id="googleSignInDiv"></div>
-          {/* Fallback mock button if Google script is blocked/fails */}
           <button
             type="button"
             onClick={() => setShowGoogleMock(true)}
             id="googleFallbackBtn"
-            className="hidden w-full items-center justify-center gap-3 py-3 border border-white/10 bg-slate-900/40 hover:bg-slate-900/80 rounded-xl text-white font-semibold text-sm shadow-md"
+            className="hidden w-full items-center justify-center gap-3 py-3 border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] rounded-full text-white font-medium text-xs shadow-md transition-all cursor-pointer"
           >
             Continue with Mock Google (Testing)
           </button>
@@ -159,119 +166,123 @@ export default function LoginPage() {
 
         <div className="relative flex items-center justify-center my-6">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-white/5"></div>
+            <div className="w-full border-t border-white/[0.08]"></div>
           </div>
-          <span className="relative px-3 bg-[#0a0f1d] text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            or use email authentication
+          <span className="relative px-3 bg-[#0d0d11] text-[10px] font-bold text-white/40 uppercase tracking-widest">
+            or use credentials
           </span>
         </div>
 
-        <form className="mt-4 space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-4">
-            {!isLogin && (
-              <div>
-                <label className="sr-only" htmlFor="name">Name</label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <User className="h-5 w-5" />
-                  </div>
-                  <input
-                    id="name"
-                    name="name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="block w-full pl-10 pr-3 py-3 border border-white/10 bg-slate-900/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all sm:text-sm"
-                    placeholder="Full Name"
-                  />
-                </div>
-              </div>
-            )}
-
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          {!isLogin && (
             <div>
-              <label className="sr-only" htmlFor="email">Email address</label>
+              <label className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider mb-1.5" htmlFor="name">Full Name</label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                  <Mail className="h-5 w-5" />
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white/30">
+                  <User className="h-4 w-4" />
                 </div>
                 <input
-                  id="email"
-                  name="email"
-                  type="email"
+                  id="name"
+                  name="name"
+                  type="text"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border border-white/10 bg-slate-900/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all sm:text-sm"
-                  placeholder="Email Address"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="block w-full pl-10 pr-4 py-3 border border-white/10 bg-white/[0.02] rounded-2xl text-white placeholder-white/30 focus:outline-none focus:border-[#d7f3f6] text-xs transition-all"
+                  placeholder="e.g. Alex Morgan"
                 />
               </div>
             </div>
+          )}
 
-            <div>
-              <label className="sr-only" htmlFor="password">Password</label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                  <Lock className="h-5 w-5" />
-                </div>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border border-white/10 bg-slate-900/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all sm:text-sm"
-                  placeholder="Password (min 6 characters)"
-                />
+          <div>
+            <label className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider mb-1.5" htmlFor="email">Email address</label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white/30">
+                <Mail className="h-4 w-4" />
               </div>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="block w-full pl-10 pr-4 py-3 border border-white/10 bg-white/[0.02] rounded-2xl text-white placeholder-white/30 focus:outline-none focus:border-[#d7f3f6] text-xs transition-all"
+                placeholder="you@domain.com"
+              />
             </div>
-
-            {!isLogin && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Account Role</label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setRole('ATTENDEE')}
-                    className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 text-sm font-medium transition-all ${
-                      role === 'ATTENDEE'
-                        ? 'border-indigo-500 bg-indigo-500/10 text-white'
-                        : 'border-white/10 bg-slate-900/30 text-slate-400 hover:bg-slate-900/50'
-                    }`}
-                  >
-                    <User className="h-4 w-4" />
-                    Attendee
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRole('ORGANIZER')}
-                    className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 text-sm font-medium transition-all ${
-                      role === 'ORGANIZER'
-                        ? 'border-indigo-500 bg-indigo-500/10 text-white'
-                        : 'border-white/10 bg-slate-900/30 text-slate-400 hover:bg-slate-900/50'
-                    }`}
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    Organizer
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
 
           <div>
+            <label className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider mb-1.5" htmlFor="password">Password</label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white/30">
+                <Lock className="h-4 w-4" />
+              </div>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="block w-full pl-10 pr-4 py-3 border border-white/10 bg-white/[0.02] rounded-2xl text-white placeholder-white/30 focus:outline-none focus:border-[#d7f3f6] text-xs transition-all"
+                placeholder="Min 6 characters"
+              />
+            </div>
+          </div>
+
+          {!isLogin && (
+            <div>
+              <label className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider mb-1.5">Account Role</label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRole('ATTENDEE')}
+                  className={`py-3 px-4 rounded-2xl border flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer ${
+                    role === 'ATTENDEE'
+                      ? 'border-[#d7f3f6] bg-[#d7f3f6]/10 text-white'
+                      : 'border-white/10 bg-white/[0.02] text-white/50 hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <User className="h-3.5 w-3.5" />
+                  Attendee
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRole('ORGANIZER')}
+                  className={`py-3 px-4 rounded-2xl border flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer ${
+                    role === 'ORGANIZER'
+                      ? 'border-[#b0ade9] bg-[#b0ade9]/10 text-white'
+                      : 'border-white/10 bg-white/[0.02] text-white/50 hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Organizer
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="pt-2">
             <button
               type="submit"
               disabled={submitting}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-semibold rounded-xl text-white bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-all duration-200 cursor-pointer shadow-lg hover:shadow-indigo-500/20 active:scale-[0.98]"
+              className="w-full py-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.2)]"
             >
               {submitting ? (
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
               ) : isLogin ? (
-                'Sign In'
+                <>
+                  <span>Sign In</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
               ) : (
-                'Create Account'
+                <>
+                  <span>Create Account</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
               )}
             </button>
           </div>
@@ -281,15 +292,15 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => setIsLogin(!isLogin)}
-            className="text-sm font-medium text-indigo-400 hover:text-indigo-300 transition-all"
+            className="text-xs text-white/60 hover:text-white transition-colors cursor-pointer"
           >
-            {isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
+            {isLogin ? "Don't have an account? Sign up" : 'Already registered? Sign in'}
           </button>
         </div>
 
-        {/* Quick Demo Login Credentials */}
-        <div className="mt-8 pt-6 border-t border-white/5 space-y-3">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider text-center">Demo Accounts</p>
+        {/* Demo Fast Login Buttons */}
+        <div className="mt-8 pt-6 border-t border-white/[0.08] space-y-2.5">
+          <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest text-center">Demo Fast Fill</p>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <button
               type="button"
@@ -298,9 +309,9 @@ export default function LoginPage() {
                 setPassword('password123');
                 setIsLogin(true);
               }}
-              className="py-2.5 px-3 rounded-xl border border-white/5 bg-slate-900/40 text-slate-300 hover:bg-slate-900 hover:text-white hover:border-indigo-500/20 text-center transition-all cursor-pointer font-medium"
+              className="py-2.5 px-3 rounded-full border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08] hover:text-white text-center transition-all cursor-pointer font-medium text-[11px]"
             >
-              Attendee Login
+              Attendee Fill
             </button>
             <button
               type="button"
@@ -309,37 +320,31 @@ export default function LoginPage() {
                 setPassword('password123');
                 setIsLogin(true);
               }}
-              className="py-2.5 px-3 rounded-xl border border-white/5 bg-slate-900/40 text-slate-300 hover:bg-slate-900 hover:text-white hover:border-indigo-500/20 text-center transition-all cursor-pointer font-medium"
+              className="py-2.5 px-3 rounded-full border border-white/10 bg-white/[0.03] text-white/70 hover:bg-white/[0.08] hover:text-white text-center transition-all cursor-pointer font-medium text-[11px]"
             >
-              Organizer Login
+              Organizer Fill
             </button>
           </div>
         </div>
 
-        {/* Google Mock Account Selector Modal */}
+        {/* Google Mock Modal */}
         {showGoogleMock && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-slate-950/80 backdrop-blur-sm">
-            <div className="w-full max-w-sm bg-white text-slate-900 rounded-2xl shadow-2xl p-6 space-y-6 relative border border-slate-200">
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/90 backdrop-blur-2xl">
+            <div className="w-full max-w-sm rounded-[36px] bg-[#111116] border border-white/20 p-6 space-y-5 text-center shadow-2xl relative">
               <button
                 type="button"
                 onClick={() => {
                   setShowGoogleMock(false);
                   setShowCustomGoogleInput(false);
                 }}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-100 rounded-lg cursor-pointer animate-pulse"
+                className="absolute top-4 right-4 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
 
-              <div className="text-center space-y-2">
-                <svg className="h-8 w-8 mx-auto animate-bounce" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>
-                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/>
-                </svg>
-                <h3 className="text-lg font-bold text-slate-800">Sign in with Google</h3>
-                <p className="text-xs text-slate-500">Choose an account to continue to TickrFlow</p>
+              <div>
+                <span className="text-[10px] uppercase font-bold tracking-widest text-[#3fe5a4]">Google Mock</span>
+                <h3 className="text-xl font-bold text-white mt-1">Select Account</h3>
               </div>
 
               {!showCustomGoogleInput ? (
@@ -347,37 +352,37 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => handleGoogleLogin('surya.user@gmail.com', 'Surya')}
-                    className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 border border-slate-100 text-left transition-all cursor-pointer"
+                    className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-left transition-all cursor-pointer"
                   >
-                    <div className="h-9 w-9 rounded-full bg-indigo-500 text-white font-bold flex items-center justify-center text-sm shrink-0">
+                    <div className="h-8 w-8 rounded-full bg-[#b0ade9] text-black font-bold flex items-center justify-center text-xs shrink-0">
                       S
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-slate-800">Surya</p>
-                      <p className="text-xs text-slate-500">surya.user@gmail.com</p>
+                      <p className="text-xs font-bold text-white">Surya</p>
+                      <p className="text-[10px] text-white/50">surya.user@gmail.com</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleGoogleLogin('sarah.demo@gmail.com', 'Sarah')}
-                    className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 border border-slate-100 text-left transition-all cursor-pointer"
+                    className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-left transition-all cursor-pointer"
                   >
-                    <div className="h-9 w-9 rounded-full bg-rose-500 text-white font-bold flex items-center justify-center text-sm shrink-0">
+                    <div className="h-8 w-8 rounded-full bg-[#fed0ab] text-black font-bold flex items-center justify-center text-xs shrink-0">
                       S
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-slate-800">Sarah (Demo)</p>
-                      <p className="text-xs text-slate-500">sarah.demo@gmail.com</p>
+                      <p className="text-xs font-bold text-white">Sarah (Demo)</p>
+                      <p className="text-[10px] text-white/50">sarah.demo@gmail.com</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setShowCustomGoogleInput(true)}
-                    className="w-full py-3 text-center text-xs font-semibold text-indigo-600 hover:text-indigo-500 hover:bg-indigo-50/50 rounded-xl transition-all cursor-pointer"
+                    className="w-full py-2.5 text-center text-xs font-semibold text-[#d7f3f6] hover:underline transition-all cursor-pointer"
                   >
-                    Use another account
+                    Use custom name & email &rarr;
                   </button>
                 </div>
               ) : (
@@ -390,36 +395,34 @@ export default function LoginPage() {
                       setShowCustomGoogleInput(false);
                     }
                   }}
-                  className="space-y-4"
+                  className="space-y-3"
                 >
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      value={customGoogleName}
-                      onChange={(e) => setCustomGoogleName(e.target.value)}
-                      placeholder="Your Name (e.g. John Doe)"
-                      className="block w-full px-3 py-2 border border-slate-300 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
-                    />
-                    <input
-                      type="email"
-                      required
-                      value={customGoogleEmail}
-                      onChange={(e) => setCustomGoogleEmail(e.target.value)}
-                      placeholder="email@example.com"
-                      className="block w-full px-3 py-2 border border-slate-300 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900"
-                    />
-                  </div>
-                  <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customGoogleName}
+                    onChange={(e) => setCustomGoogleName(e.target.value)}
+                    placeholder="Your Name"
+                    className="block w-full px-3 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-xs text-white placeholder-white/30 focus:outline-none"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={customGoogleEmail}
+                    onChange={(e) => setCustomGoogleEmail(e.target.value)}
+                    placeholder="email@example.com"
+                    className="block w-full px-3 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-xs text-white placeholder-white/30 focus:outline-none"
+                  />
+                  <div className="flex gap-2 pt-2">
                     <button
                       type="submit"
-                      className="flex-grow py-2 px-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
+                      className="py-2.5 px-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] flex-grow transition-all cursor-pointer"
                     >
                       Sign In
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowCustomGoogleInput(false)}
-                      className="py-2 px-4 border border-slate-300 text-slate-500 hover:bg-slate-50 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                      className="py-2.5 px-4 rounded-full border border-white/20 hover:bg-white/10 text-white font-semibold text-xs uppercase tracking-wider transition-all cursor-pointer"
                     >
                       Back
                     </button>
@@ -430,6 +433,11 @@ export default function LoginPage() {
           </div>
         )}
       </div>
+
+      <div className="text-center text-[11px] text-white/30 pb-4">
+        tickrflow • high performance ticket booking platform
+      </div>
+
       <Script 
         src="https://accounts.google.com/gsi/client" 
         strategy="afterInteractive"

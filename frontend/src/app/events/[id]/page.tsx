@@ -5,7 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import Link from 'next/link';
-import { ArrowLeft, Calendar, MapPin, ShieldAlert, Timer, CheckCircle, XCircle } from 'lucide-react';
+import { 
+  ArrowLeft, Calendar, MapPin, ShieldAlert, Timer, 
+  CheckCircle, XCircle, Ticket, Lock, Zap, ArrowRight, X
+} from 'lucide-react';
 
 interface Seat {
   id: number;
@@ -39,11 +42,11 @@ export default function EventBookingPage() {
   
   // Selection and locking states
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
-  const [lockedSeatIds, setLockedSeatIds] = useState<number[]>([]); // Current user's acquired locks
-  const [isLocked, setIsLocked] = useState(false); // Whether current user holds active locks
+  const [lockedSeatIds, setLockedSeatIds] = useState<number[]>([]);
+  const [isLocked, setIsLocked] = useState(false);
   
   // Checkout states
-  const [timeLeft, setTimeLeft] = useState(0); // in seconds
+  const [timeLeft, setTimeLeft] = useState(0);
   const [timerActive, setTimerActive] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
@@ -55,7 +58,6 @@ export default function EventBookingPage() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
-  // 1. Fetch event detail on load
   const fetchEventDetails = async () => {
     try {
       const response = await fetch(`${backendUrl}/api/events/${id}`);
@@ -75,13 +77,11 @@ export default function EventBookingPage() {
     fetchEventDetails();
 
     return () => {
-      // Release locks if page is closed
       handleReleaseLocksDirect();
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [id]);
 
-  // Join room when socket becomes available
   useEffect(() => {
     if (socket) {
       joinEvent(String(id));
@@ -91,7 +91,6 @@ export default function EventBookingPage() {
     }
   }, [socket, id]);
 
-  // Direct cleanup helper for page closes / triggers
   const handleReleaseLocksDirect = async () => {
     if (lockedSeatIds.length === 0) return;
     try {
@@ -108,13 +107,11 @@ export default function EventBookingPage() {
     }
   };
 
-  // 2. Setup WebSocket Live Synchronization
   useEffect(() => {
     if (!socket) return;
 
-    // Listen for seat locks by other users
     socket.on('seats:locked', ({ seatIds, userId: lockerId }: { seatIds: number[]; userId: number }) => {
-      if (Number(lockerId) === user?.id) return; // Ignore our own locks handled via REST
+      if (Number(lockerId) === user?.id) return;
       setEvent(prev => {
         if (!prev) return null;
         return {
@@ -129,7 +126,6 @@ export default function EventBookingPage() {
       });
     });
 
-    // Listen for seat unlocks
     socket.on('seats:unlocked', ({ seatIds }: { seatIds: number[] }) => {
       setEvent(prev => {
         if (!prev) return null;
@@ -145,9 +141,7 @@ export default function EventBookingPage() {
       });
     });
 
-    // Listen for finalized seat bookings
     socket.on('seats:booked', ({ seatIds }: { seatIds: number[] }) => {
-      // If we are looking at this, clear selected or current user locks
       setSelectedSeatIds(prev => prev.filter(sid => !seatIds.includes(sid)));
       setLockedSeatIds(prev => {
         const remaining = prev.filter(sid => !seatIds.includes(sid));
@@ -179,19 +173,17 @@ export default function EventBookingPage() {
     };
   }, [socket, user]);
 
-  // 3. 5-Minute Lock Expiry Countdown Timer
   useEffect(() => {
     if (timerActive && timeLeft > 0) {
       timerRef.current = setInterval(() => {
         setTimeLeft(prev => {
           if (prev <= 1) {
-            // Lock expired! Reset state
             setIsLocked(false);
             setLockedSeatIds([]);
             setSelectedSeatIds([]);
             setTimerActive(false);
             setError('Your 5-minute seat reservation expired. Please select seats again.');
-            fetchEventDetails(); // Reload event seats
+            fetchEventDetails();
             if (timerRef.current) clearInterval(timerRef.current);
             return 0;
           }
@@ -205,16 +197,14 @@ export default function EventBookingPage() {
     };
   }, [timerActive, timeLeft]);
 
-  // Format countdown text MM:SS
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Toggle seat selection (only if available and not locked)
   const toggleSeatSelection = (seat: Seat) => {
-    if (isLocked) return; // Cannot change selection while payment is pending
+    if (isLocked) return;
     if (seat.status === 'BOOKED' || (seat.isLocked && seat.lockedBy !== String(user?.id))) return;
 
     setSelectedSeatIds(prev => 
@@ -222,7 +212,6 @@ export default function EventBookingPage() {
     );
   };
 
-  // Request Redis TTL Lock
   const handleAcquireLocks = async () => {
     if (!user) {
       router.push('/login');
@@ -249,15 +238,14 @@ export default function EventBookingPage() {
 
       setLockedSeatIds(selectedSeatIds);
       setIsLocked(true);
-      setTimeLeft(300); // 5 minutes
+      setTimeLeft(300);
       setTimerActive(true);
     } catch (err: any) {
       setError(err.message || 'Seat lock acquisition failed. The seat might have just been selected by another user.');
-      fetchEventDetails(); // Refresh grid state
+      fetchEventDetails();
     }
   };
 
-  // Release Holds manually
   const handleReleaseLocks = async () => {
     if (lockedSeatIds.length === 0) return;
     setError('');
@@ -286,7 +274,6 @@ export default function EventBookingPage() {
     }
   };
 
-  // Initiate Razorpay Checkout Order creation
   const handleCheckout = async () => {
     setPaymentLoading(true);
     setError('');
@@ -306,7 +293,6 @@ export default function EventBookingPage() {
         throw new Error(orderData.error || 'Order creation failed');
       }
 
-      // Check if it is running in Mock Mode
       if (orderData.isMock) {
         setMockOrderDetails(orderData);
         setShowMockModal(true);
@@ -314,7 +300,6 @@ export default function EventBookingPage() {
         return;
       }
 
-      // Trigger standard Razorpay Checkout
       const options = {
         key: orderData.keyId,
         amount: Math.round(orderData.amount * 100),
@@ -327,7 +312,7 @@ export default function EventBookingPage() {
           email: user?.email
         },
         theme: {
-          color: '#6366f1' // Indigo-500
+          color: '#0f172a'
         },
         handler: async function (res: any) {
           await verifyPayment(
@@ -351,7 +336,6 @@ export default function EventBookingPage() {
     }
   };
 
-  // Call API to verify payment
   const verifyPayment = async (orderId: string, paymentId: string, signature: string) => {
     setPaymentLoading(true);
     try {
@@ -373,14 +357,12 @@ export default function EventBookingPage() {
         throw new Error(data.error || 'Payment signature verification failed');
       }
 
-      // Successful transaction
       setPaymentSuccess(true);
       setTimerActive(false);
       setIsLocked(false);
       setLockedSeatIds([]);
       setSelectedSeatIds([]);
       
-      // Redirect to home dashboard after delay
       setTimeout(() => {
         router.push('/');
       }, 3000);
@@ -406,19 +388,21 @@ export default function EventBookingPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen h-screen">
-        <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+      <div className="flex items-center justify-center min-h-screen bg-black">
+        <div className="w-12 h-12 border-3 border-[#d7f3f6] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
   if (error && !event) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen gap-4 px-4 text-center">
-        <ShieldAlert className="h-16 w-16 text-rose-500" />
-        <h3 className="text-2xl font-bold text-white">Oops! Something went wrong</h3>
-        <p className="text-slate-400 max-w-sm">{error}</p>
-        <Link href="/" className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-semibold transition-all">
+      <div className="flex flex-col items-center justify-center min-h-screen gap-5 px-4 text-center bg-black">
+        <div className="w-16 h-16 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+          <ShieldAlert className="h-8 w-8" />
+        </div>
+        <h3 className="text-3xl font-light text-white">Event Unavailable</h3>
+        <p className="text-white/60 max-w-sm font-light text-sm">{error}</p>
+        <Link href="/" className="px-8 py-3 rounded-full bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all">
           Back to Events
         </Link>
       </div>
@@ -427,97 +411,115 @@ export default function EventBookingPage() {
 
   if (!event) return null;
 
-  // Calculate prices
   const selectedSeats = event.seats.filter(s => selectedSeatIds.includes(s.id));
   const totalPrice = selectedSeats.reduce((sum, s) => sum + s.price, 0);
 
   return (
-    <div className="min-h-screen flex flex-col justify-between py-8 px-4 sm:px-6 lg:px-8">
-      {/* Header Info */}
-      <div className="max-w-7xl mx-auto w-full mb-8">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm text-indigo-400 hover:text-indigo-300 font-semibold mb-6 transition-all">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Events
-        </Link>
+    <div className="min-h-screen bg-black text-white flex flex-col justify-between py-6 px-6 sm:px-12 selection:bg-[#d7f3f6] selection:text-black">
+      {/* Top Header / Back Navigation */}
+      <div className="max-w-[1440px] mx-auto w-full mb-8">
+        <div className="flex items-center justify-between pb-6 border-b border-white/[0.08]">
+          <Link 
+            href="/" 
+            className="px-5 py-2 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white text-xs font-medium inline-flex items-center gap-2 group transition-all"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
+            <span>All Events</span>
+          </Link>
+
+          <Link href="/" className="font-medium text-xl tracking-tighter text-white lowercase">
+            tickr<span className="font-bold text-white">flow</span>
+          </Link>
+        </div>
 
         {error && (
-          <div className="bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm px-4 py-3 rounded-xl mb-6">
-            {error}
+          <div className="mt-6 bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs px-5 py-3.5 rounded-2xl flex items-center justify-between">
+            <span>{error}</span>
+            <button onClick={() => setError('')} className="text-rose-300 hover:text-white">
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
 
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-white/5">
+        {/* Event Title Banner */}
+        <div className="mt-8 flex flex-col lg:flex-row items-start lg:items-end justify-between gap-6">
           <div>
-            <h1 className="text-3xl font-extrabold text-white">{event.title}</h1>
-            <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-slate-400">
-              <span className="flex items-center gap-1.5 shrink-0">
-                <Calendar className="h-4 w-4 text-indigo-400" />
+            <div className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#d7f3f6] mb-2">
+              Interactive 2D Seat Matrix
+            </div>
+            <h1 className="text-3xl sm:text-5xl font-light tracking-tight text-white">
+              {event.title}
+            </h1>
+            <div className="flex flex-wrap items-center gap-4 mt-3 text-xs sm:text-sm text-white/60 font-light">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-[#b0ade9]" />
                 {new Date(event.date).toLocaleString()}
               </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <MapPin className="h-4 w-4 text-indigo-400" />
+              <span className="text-white/30">•</span>
+              <span className="flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-[#fed0ab]" />
                 {event.location}
               </span>
             </div>
           </div>
 
-          {/* Seat Legend */}
-          <div className="flex flex-wrap gap-4 text-xs font-semibold">
-            <div className="flex items-center gap-1.5">
-              <span className="w-4 h-4 bg-slate-800 border border-white/10 rounded-md"></span>
-              <span className="text-slate-400">Available</span>
+          {/* Seat Status Legend - RealTicket Aesthetic */}
+          <div className="flex flex-wrap gap-4 text-xs font-medium bg-white/[0.03] border border-white/10 px-5 py-3 rounded-full backdrop-blur-md">
+            <div className="flex items-center gap-2">
+              <span className="w-3.5 h-3.5 bg-[#141418] border border-white/20 rounded-md"></span>
+              <span className="text-white/70">Available</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-4 h-4 bg-indigo-600 rounded-md shadow-lg shadow-indigo-500/20"></span>
-              <span className="text-slate-400">Selected</span>
+            <div className="flex items-center gap-2">
+              <span className="w-3.5 h-3.5 bg-gradient-to-r from-[#d7f3f6] to-[#b0ade9] rounded-md shadow-sm"></span>
+              <span className="text-white font-semibold">Selected</span>
             </div>
-            <div className="flex items-center gap-1.5 animate-pulse">
-              <span className="w-4 h-4 bg-amber-500 rounded-md shadow-lg shadow-amber-500/20"></span>
-              <span className="text-slate-400">Locked (Other User)</span>
+            <div className="flex items-center gap-2">
+              <span className="w-3.5 h-3.5 bg-[#fed0ab] rounded-md animate-pulse"></span>
+              <span className="text-[#fed0ab]">Reserved (Other)</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-4 h-4 bg-rose-950/40 border border-rose-900/30 text-rose-500 rounded-md flex items-center justify-center font-bold text-[8px]">X</span>
-              <span className="text-slate-400">Booked</span>
+            <div className="flex items-center gap-2">
+              <span className="w-3.5 h-3.5 bg-white/5 border border-white/10 rounded-md flex items-center justify-center text-[9px] text-white/30">x</span>
+              <span className="text-white/40">Booked</span>
             </div>
           </div>
         </div>
       </div>
 
       {/* Main Seat Grid Container */}
-      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-8 flex-grow">
+      <div className="max-w-[1440px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 flex-grow">
         {/* Visual Seat Map */}
-        <div className="lg:col-span-2 glass-panel rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center relative overflow-hidden">
-          {/* Stage Area */}
-          <div className="w-full max-w-md text-center py-4 border-b border-indigo-500/20 relative mb-16">
-            <div className="absolute top-0 left-0 w-full h-8 stage-glow pointer-events-none"></div>
-            <span className="text-xs uppercase font-extrabold tracking-widest text-indigo-300">STAGE</span>
+        <div className="lg:col-span-8 rounded-[40px] border border-white/10 bg-[#0c0c0f]/90 backdrop-blur-xl p-6 sm:p-10 flex flex-col items-center justify-between relative overflow-hidden">
+          {/* Stage Arc Area */}
+          <div className="w-full max-w-lg text-center pt-2 pb-6 relative mb-14">
+            <div className="stage-arc w-full h-14 flex items-center justify-center">
+              <span className="text-xs uppercase font-extrabold tracking-[0.3em] text-[#d7f3f6]/90 pt-1">
+                STAGE
+              </span>
+            </div>
           </div>
 
           {/* Seat Grid Layout */}
-          <div className="space-y-4 w-full flex flex-col items-center overflow-x-auto pb-4">
-            {/* Extract rows */}
+          <div className="space-y-4 w-full flex flex-col items-center overflow-x-auto pb-6">
             {Array.from(new Set(event.seats.map(s => s.row))).sort().map((rowName) => {
               const rowSeats = event.seats.filter(s => s.row === rowName).sort((a,b) => a.number - b.number);
               return (
-                <div key={rowName} className="flex items-center gap-3 shrink-0">
-                  {/* Row Letter */}
-                  <span className="w-6 text-sm font-bold text-slate-500 text-center">{rowName}</span>
+                <div key={rowName} className="flex items-center gap-4 shrink-0">
+                  <span className="w-6 text-xs font-bold text-white/40 text-center uppercase tracking-wider">{rowName}</span>
                   
-                  {/* Row Seats */}
-                  <div className="flex gap-2">
+                  <div className="flex gap-2.5">
                     {rowSeats.map((seat) => {
                       const isSelected = selectedSeatIds.includes(seat.id);
                       const isOtherLocked = seat.isLocked && seat.lockedBy !== String(user?.id);
                       const isBooked = seat.status === 'BOOKED';
                       
-                      let seatColorClass = 'bg-slate-800 hover:bg-slate-700 text-slate-400 border border-white/5';
+                      let seatColorClass = 'bg-[#141418] hover:bg-[#202026] text-white/70 border border-white/10 hover:border-[#d7f3f6]/50 hover:text-white';
                       
                       if (isBooked) {
-                        seatColorClass = 'bg-rose-950/20 border border-rose-900/30 text-rose-500 cursor-not-allowed';
+                        seatColorClass = 'bg-white/[0.02] border border-white/5 text-white/20 cursor-not-allowed';
                       } else if (isOtherLocked) {
-                        seatColorClass = 'bg-amber-500/90 text-slate-900 seat-locked-anim cursor-not-allowed border border-transparent';
+                        seatColorClass = 'bg-[#fed0ab] text-black font-extrabold seat-locked-anim cursor-not-allowed border border-transparent shadow-[0_0_15px_rgba(254,208,171,0.4)]';
                       } else if (isSelected) {
-                        seatColorClass = 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/30 hover:bg-indigo-500 border border-transparent scale-105';
+                        seatColorClass = 'bg-gradient-to-r from-[#d7f3f6] to-[#b0ade9] text-black font-extrabold border-transparent shadow-[0_0_20px_rgba(215,243,246,0.6)] scale-105';
                       }
 
                       return (
@@ -525,7 +527,7 @@ export default function EventBookingPage() {
                           key={seat.id}
                           disabled={isBooked || isOtherLocked || isLocked}
                           onClick={() => toggleSeatSelection(seat)}
-                          className={`w-9 h-9 rounded-lg text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${seatColorClass}`}
+                          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl text-xs font-semibold transition-all flex items-center justify-center cursor-pointer ${seatColorClass}`}
                           title={`${seat.category} Row ${seat.row} Seat ${seat.number} - ₹${seat.price}`}
                         >
                           {isBooked ? 'x' : seat.number}
@@ -538,85 +540,98 @@ export default function EventBookingPage() {
             })}
           </div>
 
-          <div className="mt-8 text-xs text-slate-500 text-center">
-            Click available seat numbers to select. Click lock once selections are finished.
+          <div className="mt-8 text-center text-xs text-white/40 font-light flex items-center gap-2">
+            <Zap className="h-3.5 w-3.5 text-[#3fe5a4]" />
+            <span>Select your seats and click Reserve. Seats are held atomically for 5 minutes during checkout.</span>
           </div>
         </div>
 
         {/* Action Panel Sidebar */}
-        <div className="glass-panel rounded-3xl p-6 flex flex-col justify-between h-fit relative">
+        <div className="lg:col-span-4 rounded-[40px] border border-white/10 bg-[#0d0d11]/95 backdrop-blur-xl p-7 sm:p-8 flex flex-col justify-between h-fit space-y-6">
           <div>
-            <h3 className="text-lg font-bold text-white pb-4 border-b border-white/5">Order Summary</h3>
+            <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+              <h3 className="text-xl font-bold text-white tracking-tight">Order Summary</h3>
+              <span className="text-[10px] uppercase font-bold tracking-widest text-[#d7f3f6] bg-[#d7f3f6]/10 px-2.5 py-1 rounded-full border border-[#d7f3f6]/20">
+                Direct
+              </span>
+            </div>
             
-            {/* Timer Overlay */}
+            {/* Timer Overlay with RealTicket styling */}
             {timerActive && (
-              <div className="mt-4 bg-amber-500/10 border border-amber-500/20 text-amber-300 p-4 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Timer className="h-5 w-5 text-amber-400 animate-spin" />
-                  <span className="text-xs font-semibold">Payment Window Open</span>
+              <div className="mt-5 p-4 rounded-2xl bg-[#fed0ab]/10 border border-[#fed0ab]/30 text-[#fed0ab] flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <Timer className="h-5 w-5 text-[#fed0ab] animate-spin" />
+                  <div>
+                    <p className="text-xs font-bold leading-none">Hold Window Open</p>
+                    <p className="text-[10px] text-white/60 mt-0.5">Complete within 5 mins</p>
+                  </div>
                 </div>
-                <span className="text-lg font-bold tracking-wider">{formatTimer(timeLeft)}</span>
+                <span className="text-xl font-mono font-bold tracking-wider">{formatTimer(timeLeft)}</span>
               </div>
             )}
 
             {/* Selected Seats Details */}
             <div className="mt-6 space-y-4">
               {selectedSeats.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-sm">
-                  No seats selected. Choose seats from the layout map.
+                <div className="text-center py-10 text-white/40 text-sm font-light">
+                  No seats selected yet. Choose seats from the interactive map.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Your Selections</p>
-                  <div className="max-h-40 overflow-y-auto space-y-2 pr-1">
+                  <p className="text-[11px] font-bold text-white/50 uppercase tracking-widest">
+                    Selected Seats ({selectedSeats.length})
+                  </p>
+                  
+                  <div className="max-h-44 overflow-y-auto space-y-2 pr-1">
                     {selectedSeats.map(s => (
-                      <div key={s.id} className="flex justify-between items-center bg-slate-900/50 p-3 rounded-xl border border-white/5 text-sm">
+                      <div key={s.id} className="flex justify-between items-center bg-white/[0.03] p-3 rounded-2xl border border-white/5 text-sm">
                         <div>
                           <p className="font-bold text-white">Seat {s.row}{s.number}</p>
-                          <p className="text-xs text-slate-500">{s.category}</p>
+                          <p className="text-xs text-white/50">{s.category}</p>
                         </div>
-                        <span className="font-semibold text-indigo-400">₹{s.price}</span>
+                        <span className="font-bold text-[#d7f3f6]">₹{s.price}</span>
                       </div>
                     ))}
                   </div>
 
-                  <div className="flex justify-between items-center pt-4 border-t border-white/5">
-                    <span className="text-sm text-slate-400 font-medium">Total Amount</span>
-                    <span className="text-xl font-bold text-white">₹{totalPrice}</span>
+                  <div className="flex justify-between items-center pt-4 border-t border-white/[0.08]">
+                    <span className="text-sm text-white/60 font-medium">Total Amount</span>
+                    <span className="text-2xl font-bold text-white">₹{totalPrice}</span>
                   </div>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="mt-8 space-y-3">
+          <div className="pt-2 space-y-3">
             {!isLocked ? (
               <button
                 disabled={selectedSeatIds.length === 0}
                 onClick={handleAcquireLocks}
-                className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-900 disabled:border-white/5 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-semibold text-sm transition-all shadow-lg hover:shadow-indigo-500/20 cursor-pointer text-center"
+                className="w-full py-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#d7f3f6] transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_25px_rgba(255,255,255,0.2)]"
               >
-                Reserve Selected Seats
+                <span>Reserve Selected Seats</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
             ) : (
               <div className="space-y-3">
                 <button
                   disabled={paymentLoading || paymentSuccess}
                   onClick={handleCheckout}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-sm transition-all shadow-lg hover:shadow-emerald-500/20 active:scale-98 cursor-pointer flex items-center justify-center"
+                  className="w-full py-4 rounded-full bg-gradient-to-r from-[#3fe5a4] via-[#68c6f5] to-[#b0ade9] hover:opacity-95 text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-[0_0_30px_rgba(63,229,164,0.35)] active:scale-98 cursor-pointer flex items-center justify-center"
                 >
                   {paymentLoading ? (
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
                   ) : (
-                    'Proceed to Payment'
+                    'Proceed to Verified Payment'
                   )}
                 </button>
                 <button
                   disabled={paymentLoading || paymentSuccess}
                   onClick={handleReleaseLocks}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-400 hover:text-white font-semibold text-xs transition-all cursor-pointer"
+                  className="w-full py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white text-xs uppercase tracking-wider font-semibold cursor-pointer transition-all"
                 >
-                  Cancel Hold / Release Seats
+                  Cancel Hold & Release Seats
                 </button>
               </div>
             )}
@@ -624,54 +639,54 @@ export default function EventBookingPage() {
         </div>
       </div>
 
-      {/* Simulated Payment Modal Overlay */}
+      {/* Simulated Payment Modal */}
       {showMockModal && mockOrderDetails && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-slate-950/90 backdrop-blur-md">
-          <div className="w-full max-w-md glass-panel border border-white/15 rounded-3xl p-6 text-center space-y-6 relative overflow-hidden">
-            {/* Pulsing glow background */}
-            <div className="absolute -top-24 -left-24 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 mx-auto mb-2">
-              <Timer className="h-6 w-6 animate-pulse" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/90 backdrop-blur-2xl">
+          <div className="w-full max-w-md rounded-[36px] bg-[#101014] border border-white/20 p-8 text-center space-y-6 relative overflow-hidden shadow-2xl">
+            <div className="w-14 h-14 rounded-full bg-[#3fe5a4]/10 border border-[#3fe5a4]/30 text-[#3fe5a4] flex items-center justify-center mx-auto">
+              <Timer className="h-7 w-7 animate-pulse" />
             </div>
 
             <div>
-              <h3 className="text-xl font-bold text-white">Razorpay Payment Simulator</h3>
-              <p className="text-xs text-slate-400 mt-1">Mock checkout integration for local testing</p>
+              <span className="text-[10px] uppercase font-bold tracking-widest text-[#3fe5a4] bg-[#3fe5a4]/10 border border-[#3fe5a4]/20 px-3 py-1 rounded-full">
+                Simulator
+              </span>
+              <h3 className="text-2xl font-bold text-white mt-2">Checkout Simulator</h3>
+              <p className="text-xs text-white/50 mt-1">Mock payment gateway for local testing</p>
             </div>
 
-            <div className="bg-slate-900/80 rounded-2xl p-4 border border-white/5 space-y-2 text-left text-sm">
+            <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/10 space-y-2.5 text-left text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">Order ID:</span>
-                <span className="font-mono text-xs text-white truncate max-w-[200px]">{mockOrderDetails.razorpayOrderId}</span>
+                <span className="text-white/50">Order ID:</span>
+                <span className="font-mono text-white truncate max-w-[200px]">{mockOrderDetails.razorpayOrderId}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Booking Ref:</span>
+                <span className="text-white/50">Booking Ref:</span>
                 <span className="font-semibold text-white">{mockOrderDetails.bookingRef}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Amount Due:</span>
-                <span className="font-bold text-indigo-400">₹{mockOrderDetails.amount}</span>
+                <span className="text-white/50">Total Amount:</span>
+                <span className="font-bold text-[#d7f3f6]">₹{mockOrderDetails.amount}</span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
                 onClick={handleMockPaymentSuccess}
-                className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-all shadow-md cursor-pointer"
+                className="py-3 px-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all cursor-pointer"
               >
-                Simulate Success
+                Confirm Mock Pay
               </button>
               <button
                 onClick={handleMockPaymentCancel}
-                className="py-3 px-4 rounded-xl bg-slate-900 border border-white/10 text-slate-400 hover:text-white font-semibold text-sm transition-all cursor-pointer"
+                className="py-3 px-4 rounded-full border border-white/20 hover:bg-white/10 text-white font-semibold text-xs uppercase tracking-wider transition-all cursor-pointer"
               >
-                Cancel Checkout
+                Cancel
               </button>
             </div>
             
-            <p className="text-[10px] text-slate-500 leading-relaxed">
-              *Confirming successful mock payment will invoke the verification API endpoint directly and secure the seats in PostgreSQL.
+            <p className="text-[10px] text-white/40 leading-relaxed font-light">
+              *Verifying this payment tests atomic database commits, ticket generation, and QR code creation locally.
             </p>
           </div>
         </div>
@@ -679,21 +694,21 @@ export default function EventBookingPage() {
 
       {/* Payment Success Overlay */}
       {paymentSuccess && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-slate-950/90 backdrop-blur-md animate-fade-in">
-          <div className="w-full max-w-sm glass-panel border border-emerald-500/30 rounded-3xl p-8 text-center space-y-6">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 mx-auto animate-bounce">
-              <CheckCircle className="h-10 w-10" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/95 backdrop-blur-2xl">
+          <div className="w-full max-w-sm rounded-[36px] bg-[#0e0e12] border border-[#3fe5a4]/30 p-8 text-center space-y-6 shadow-2xl">
+            <div className="w-16 h-16 rounded-full bg-[#3fe5a4]/15 border border-[#3fe5a4]/30 text-[#3fe5a4] flex items-center justify-center mx-auto animate-bounce">
+              <CheckCircle className="h-9 w-9" />
             </div>
 
             <div>
               <h3 className="text-2xl font-black text-white">Booking Confirmed!</h3>
-              <p className="text-sm text-slate-400 mt-2">
-                Your payment was received successfully. We are generating your entry passes now.
+              <p className="text-xs text-white/60 mt-2 font-light leading-relaxed">
+                Your payment was received successfully. Your cryptographic entry passes are ready.
               </p>
             </div>
             
-            <p className="text-xs text-indigo-400 animate-pulse font-medium">
-              Redirecting you to ticket wallet...
+            <p className="text-xs text-[#d7f3f6] animate-pulse font-medium">
+              Redirecting you to ticket passes...
             </p>
           </div>
         </div>

@@ -46,17 +46,18 @@ app.set('socketio', io);
 // Global Middlewares
 app.use(cors(corsOptions));
 
-// Rate Limiting
+// Rate Limiting (Only apply in production to allow local load testing)
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 200, // Limit each IP to 200 requests per window
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  standardHeaders: true, 
+  legacyHeaders: false, 
   message: { error: 'Too many requests from this IP, please try again after 15 minutes' },
 });
 
-// Apply the rate limiting middleware to API calls
-app.use('/api', apiLimiter);
+if (process.env.DISABLE_RATE_LIMIT !== 'true' || process.env.NODE_ENV === 'production') {
+  app.use('/api', apiLimiter);
+}
 
 // IMPORTANT: Razorpay webhook requires the raw body to verify signature.
 // We must place this route BEFORE applying express.json() globally.

@@ -1,90 +1,174 @@
 @import "tailwindcss";
 
 :root {
-  --background: #090d16;
-  --foreground: #f8fafc;
-  --primary: #6366f1; /* Indigo */
-  --primary-hover: #4f46e5;
-  --accent: #f43f5e; /* Rose */
-  --card-bg: rgba(17, 24, 39, 0.7);
-  --border-glow: rgba(99, 102, 241, 0.2);
+  --background: #000000;
+  --foreground: #ffffff;
+  --color-peach: #fed0ab;
+  --color-apricot: #ffe2c7;
+  --color-lilac: #b0ade9;
+  --color-lavender: #e6dff1;
+  --color-aqua: #d7f3f6;
+  --color-mint: #3fe5a4;
+  --color-blue: #68c6f5;
+  --font-sans: var(--font-outfit, 'Outfit', 'Aeonik', system-ui, -apple-system, sans-serif);
+}
+
+html {
+  background-color: #000000;
+  color: #ffffff;
 }
 
 body {
-  background-color: var(--background);
-  color: var(--foreground);
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(244, 63, 94, 0.1) 0px, transparent 50%);
-  background-attachment: fixed;
-  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  background-color: #000000;
+  color: #ffffff;
+  font-family: var(--font-sans), sans-serif;
   min-height: 100vh;
+  overflow-x: hidden;
+  letter-spacing: -0.015em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Glassmorphism Styles */
-.glass-panel {
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+/* Lenis Smooth Scrolling Core */
+html.lenis, html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+/* RealTicket Signature Text Gradients */
+.text-gradient-peach-lilac {
+  background: linear-gradient(180deg, #fed0ab 20%, #b0ade9 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-blue-mint {
+  background: linear-gradient(180deg, #68c6f5 20%, #3fe5a4 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-lilac-aqua {
+  background: linear-gradient(279deg, #b0ade9 30%, #d7f3f6 96%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* RealTicket Stacked Sticky Problem Cards */
+.realticket-card-1 {
+  background: #000000 linear-gradient(180deg, #FFE2C7 -22.35%, rgba(254, 213, 180, 0.28) 47.17%, rgba(254, 208, 171, 0) 100%);
+  border: 1px solid rgba(254, 213, 180, 0.2);
+}
+
+.realticket-card-2 {
+  background: #000000 linear-gradient(180deg, #B0ADE9 -22.35%, rgba(176, 173, 233, 0.28) 47.17%, rgba(176, 173, 233, 0) 100%);
+  border: 1px solid rgba(176, 173, 233, 0.2);
+}
+
+.realticket-card-3 {
+  background: #000000 linear-gradient(180deg, #E6DFF1 -22.35%, rgba(230, 223, 241, 0.28) 47.17%, rgba(230, 223, 241, 0) 100%);
+  border: 1px solid rgba(230, 223, 241, 0.2);
+}
+
+.realticket-card-4 {
+  background: #000000 linear-gradient(180deg, #D7F3F6 -22.35%, rgba(215, 243, 246, 0.28) 47.17%, rgba(215, 243, 246, 0) 100%);
+  border: 1px solid rgba(215, 243, 246, 0.2);
+}
+
+/* RealTicket 4-Pill Bento Gradients */
+.pill-bento-1 {
+  background: #0c0c0e linear-gradient(180deg, rgba(254, 208, 171, 0.12) 0%, rgba(254, 208, 171, 0.02) 100%);
+  border: 1px solid rgba(254, 208, 171, 0.2);
+}
+
+.pill-bento-2 {
+  background: #0c0c0e linear-gradient(180deg, rgba(104, 198, 245, 0.12) 0%, rgba(104, 198, 245, 0.02) 100%);
+  border: 1px solid rgba(104, 198, 245, 0.2);
+}
+
+.pill-bento-3 {
+  background: #0c0c0e linear-gradient(180deg, rgba(215, 243, 246, 0.12) 0%, rgba(215, 243, 246, 0.02) 100%);
+  border: 1px solid rgba(215, 243, 246, 0.2);
+}
+
+.pill-bento-4 {
+  background: #0c0c0e linear-gradient(180deg, rgba(230, 223, 241, 0.12) 0%, rgba(230, 223, 241, 0.02) 100%);
+  border: 1px solid rgba(230, 223, 241, 0.2);
+}
+
+/* RealTicket Glassmorphism */
+.realticket-glass {
+  background: rgba(12, 12, 14, 0.7);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.glass-card {
-  background: rgba(30, 41, 59, 0.45);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.glass-card:hover {
-  border-color: rgba(99, 102, 241, 0.3);
-  box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.25);
-  transform: translateY(-2px);
+/* Seat Selection Stage Arc */
+.stage-arc {
+  background: radial-gradient(ellipse at center, rgba(215, 243, 246, 0.25) 0%, rgba(215, 243, 246, 0.05) 60%, transparent 100%);
+  border-top: 2px solid #d7f3f6;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  box-shadow: 0 -10px 40px -5px rgba(215, 243, 246, 0.3);
 }
 
 /* Custom Seat Animations */
 @keyframes lockPulse {
   0%, 100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0px rgba(245, 158, 11, 0.7);
+    box-shadow: 0 0 0 0px rgba(254, 208, 171, 0.6);
   }
   50% {
     transform: scale(1.05);
-    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0);
+    box-shadow: 0 0 0 8px rgba(254, 208, 171, 0);
   }
 }
 
 .seat-locked-anim {
-  animation: lockPulse 2s infinite ease-in-out;
+  animation: lockPulse 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
 
-@keyframes gridGlow {
+/* Floating Animation */
+@keyframes subtleFloat {
   0%, 100% {
-    opacity: 0.5;
+    transform: translateY(0px);
   }
   50% {
-    opacity: 0.8;
+    transform: translateY(-8px);
   }
 }
 
-.stage-glow {
-  background: linear-gradient(180deg, rgba(99, 102, 241, 0.35) 0%, rgba(99, 102, 241, 0) 100%);
-  filter: blur(8px);
-  animation: gridGlow 4s infinite ease-in-out;
+.animate-subtle-float {
+  animation: subtleFloat 5s ease-in-out infinite;
 }
 
-/* Scrollbar Customization */
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: #000000;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 4px;
+  background: #25252b;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #3c3c45;
 }

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
   Ticket, Plus, Calendar, MapPin, DollarSign, Users, Award, 
-  ChevronRight, ArrowLeft, BarChart2, ShieldCheck, X
+  ChevronRight, ArrowLeft, BarChart2, ShieldCheck, X, Activity, ArrowUpRight
 } from 'lucide-react';
 
 interface Event {
@@ -27,7 +27,6 @@ export default function DashboardPage() {
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [error, setError] = useState('');
   
-  // Create event form states
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -36,7 +35,6 @@ export default function DashboardPage() {
   const [rows, setRows] = useState('A,B,C,D');
   const [seatsPerRow, setSeatsPerRow] = useState('8');
   
-  // Custom categories state
   const [cat1Name, setCat1Name] = useState('VIP');
   const [cat1Rows, setCat1Rows] = useState('A,B');
   const [cat1Price, setCat1Price] = useState('1500');
@@ -48,7 +46,6 @@ export default function DashboardPage() {
   const [submitting, setSubmitting] = useState(false);
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
-  // Protect route
   useEffect(() => {
     if (!loading) {
       if (!user) {
@@ -59,14 +56,12 @@ export default function DashboardPage() {
     }
   }, [user, loading, router]);
 
-  // Fetch organizer events and details
   const fetchOrganizerData = async () => {
     try {
       const response = await fetch(`${backendUrl}/api/events`);
       if (response.ok) {
         const eventsData = await response.json();
         
-        // Fetch seats details for each event to calculate bookings stats
         const enrichedEvents = await Promise.all(
           eventsData.map(async (ev: Event) => {
             try {
@@ -114,7 +109,6 @@ export default function DashboardPage() {
       return;
     }
 
-    // Structure categories
     const seatCategories = {
       [cat1Name]: {
         rows: cat1Rows.split(',').map(r => r.trim().toUpperCase()).filter(Boolean),
@@ -149,15 +143,12 @@ export default function DashboardPage() {
         throw new Error(errorData.error || 'Failed to create event');
       }
 
-      // Success
       setShowCreateModal(false);
-      // Reset fields
       setTitle('');
       setDescription('');
       setDate('');
       setLocation('');
       
-      // Refresh list
       fetchOrganizerData();
     } catch (err: any) {
       setError(err.message || 'Failed to create event');
@@ -168,13 +159,12 @@ export default function DashboardPage() {
 
   if (loading || !user || user.role !== 'ORGANIZER') {
     return (
-      <div className="flex items-center justify-center min-h-screen h-screen">
-        <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+      <div className="flex items-center justify-center min-h-screen bg-black">
+        <div className="w-12 h-12 border-3 border-[#d7f3f6] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
-  // Calculate high-level metrics
   let totalRevenue = 0;
   let totalTicketsSold = 0;
   let totalCapacity = 0;
@@ -193,90 +183,100 @@ export default function DashboardPage() {
   const overallOccupancy = totalCapacity > 0 ? Math.round((totalTicketsSold / totalCapacity) * 100) : 0;
 
   return (
-    <div className="min-h-screen flex flex-col justify-between">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 w-full border-b border-white/5 bg-slate-950/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 font-bold text-2xl tracking-tight text-white hover:opacity-90">
-            <Ticket className="h-6 w-6 text-indigo-500" />
-            <span className="bg-gradient-to-r from-white to-indigo-400 bg-clip-text text-transparent">TickrFlow</span>
+    <div className="min-h-screen bg-black text-white flex flex-col justify-between selection:bg-[#d7f3f6] selection:text-black">
+      {/* RealTicket Organizer Navbar */}
+      <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-black/80 backdrop-blur-xl">
+        <div className="max-w-[1440px] mx-auto px-6 sm:px-12 h-20 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-1 group">
+            <span className="font-medium text-2xl tracking-tighter text-white lowercase">
+              tickr<span className="font-bold text-white">flow</span>
+            </span>
+            <span className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border border-[#b0ade9]/30 bg-[#b0ade9]/10 text-[#b0ade9] ml-2">
+              Organizer Suite
+            </span>
           </Link>
           
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Organizer Panel
-            </span>
-            <Link href="/" className="text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-colors">
-              Public Portal
+            <Link 
+              href="/" 
+              className="px-5 py-2 rounded-full border border-white/20 hover:bg-white/10 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
+            >
+              <span>Public Portal</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Main Dashboard */}
-      <main className="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 w-full">
+      {/* Main Dashboard Body */}
+      <main className="flex-grow max-w-[1440px] mx-auto px-6 sm:px-12 py-12 w-full">
         {/* Title Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-white/5 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-8 border-b border-white/[0.08] mb-10">
           <div>
-            <h1 className="text-3xl font-extrabold text-white">Organizer Dashboard</h1>
-            <p className="text-sm text-slate-400 mt-1">Manage events, layouts, and monitor ticketing queues in real-time.</p>
+            <span className="text-xs font-bold uppercase tracking-widest text-[#d7f3f6] mb-2 inline-block">
+              Total Event Control Platform
+            </span>
+            <h1 className="text-3xl sm:text-5xl font-light tracking-tight text-white">
+              Organizer <span className="text-gradient-peach-lilac font-bold">Dashboard</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-white/50 mt-2 font-light">
+              Manage inventory grids, monitor real-time lock state, and oversee direct primary ticketing settlements.
+            </p>
           </div>
+          
           <button 
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-all shadow-lg shadow-indigo-500/20 cursor-pointer active:scale-95 shrink-0"
+            className="px-8 py-3.5 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-[0_0_20px_rgba(255,255,255,0.2)]"
           >
             <Plus className="h-4 w-4" />
-            New Event Layout
+            <span>Create Event Matrix</span>
           </button>
         </div>
 
         {error && (
-          <div className="bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm px-4 py-3 rounded-xl mb-8">
+          <div className="bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs px-5 py-3.5 rounded-2xl mb-8">
             {error}
           </div>
         )}
 
-        {/* Analytics Grid */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-          {/* Card 1 */}
-          <div className="glass-panel p-6 rounded-3xl border border-white/5">
-            <div className="flex justify-between items-start text-slate-400">
-              <span className="text-xs font-semibold uppercase tracking-wider">Total Sales</span>
-              <DollarSign className="h-5 w-5 text-emerald-400" />
+        {/* RealTicket 4 Analytics Pill Cards */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-14">
+          <div className="realticket-card-1 rounded-[36px] p-7 transition-all">
+            <div className="flex justify-between items-start text-white/60">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#fed0ab]">Total Revenue</span>
+              <DollarSign className="h-4 w-4 text-[#fed0ab]" />
             </div>
-            <p className="text-3xl font-black text-white mt-4">₹{totalRevenue.toLocaleString()}</p>
-            <p className="text-xs text-slate-500 mt-1">Confirmed payments</p>
+            <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">₹{totalRevenue.toLocaleString()}</p>
+            <p className="text-[11px] text-white/40 mt-1">Direct primary sales settlement</p>
           </div>
-          {/* Card 2 */}
-          <div className="glass-panel p-6 rounded-3xl border border-white/5">
-            <div className="flex justify-between items-start text-slate-400">
-              <span className="text-xs font-semibold uppercase tracking-wider">Tickets Booked</span>
-              <Ticket className="h-5 w-5 text-indigo-400" />
+
+          <div className="realticket-card-2 rounded-[36px] p-7 transition-all">
+            <div className="flex justify-between items-start text-white/60">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#b0ade9]">Seats Reserved</span>
+              <Ticket className="h-4 w-4 text-[#b0ade9]" />
             </div>
-            <p className="text-3xl font-black text-white mt-4">{totalTicketsSold}</p>
-            <p className="text-xs text-slate-500 mt-1">Seats occupied</p>
+            <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">{totalTicketsSold}</p>
+            <p className="text-[11px] text-white/40 mt-1">Confirmed attendee passes</p>
           </div>
-          {/* Card 3 */}
-          <div className="glass-panel p-6 rounded-3xl border border-white/5">
-            <div className="flex justify-between items-start text-slate-400">
-              <span className="text-xs font-semibold uppercase tracking-wider">Grid Capacity</span>
-              <Users className="h-5 w-5 text-blue-400" />
+
+          <div className="realticket-card-3 rounded-[36px] p-7 transition-all">
+            <div className="flex justify-between items-start text-white/60">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#d7f3f6]">Total Capacity</span>
+              <Users className="h-4 w-4 text-[#d7f3f6]" />
             </div>
-            <p className="text-3xl font-black text-white mt-4">{totalCapacity}</p>
-            <p className="text-xs text-slate-500 mt-1">Total seats mapped</p>
+            <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">{totalCapacity}</p>
+            <p className="text-[11px] text-white/40 mt-1">Interactive seats mapped</p>
           </div>
-          {/* Card 4 */}
-          <div className="glass-panel p-6 rounded-3xl border border-white/5">
-            <div className="flex justify-between items-start text-slate-400">
-              <span className="text-xs font-semibold uppercase tracking-wider">Avg Occupancy</span>
-              <BarChart2 className="h-5 w-5 text-indigo-400" />
+
+          <div className="realticket-card-4 rounded-[36px] p-7 transition-all">
+            <div className="flex justify-between items-start text-white/60">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#68c6f5]">Avg Occupancy</span>
+              <BarChart2 className="h-4 w-4 text-[#68c6f5]" />
             </div>
-            <p className="text-3xl font-black text-white mt-4">{overallOccupancy}%</p>
-            {/* Custom mini bar chart */}
-            <div className="w-full bg-slate-900 rounded-full h-1.5 mt-3 border border-white/5">
+            <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">{overallOccupancy}%</p>
+            <div className="w-full bg-white/10 rounded-full h-1.5 mt-3 overflow-hidden">
               <div 
-                className="bg-indigo-500 h-1.5 rounded-full" 
+                className="bg-gradient-to-r from-[#68c6f5] to-[#3fe5a4] h-1.5 rounded-full" 
                 style={{ width: `${overallOccupancy}%` }}
               ></div>
             </div>
@@ -285,17 +285,27 @@ export default function DashboardPage() {
 
         {/* Managed Events List */}
         <section className="space-y-6">
-          <h2 className="text-xl font-bold text-white">Event Inventories</h2>
+          <div className="flex items-center justify-between pb-3">
+            <h2 className="text-2xl font-bold text-white tracking-tight">Active Event Inventories</h2>
+            <span className="text-xs text-white/40">{events.length} Active Events</span>
+          </div>
           
           {loadingEvents ? (
             <div className="space-y-4">
               {[1, 2].map(n => (
-                <div key={n} className="h-24 bg-slate-900/40 rounded-2xl border border-white/5 animate-pulse"></div>
+                <div key={n} className="h-28 bg-white/[0.02] rounded-[36px] border border-white/5 animate-pulse"></div>
               ))}
             </div>
           ) : events.length === 0 ? (
-            <div className="text-center py-12 glass-panel border border-white/5 rounded-3xl">
-              <p className="text-slate-500 text-sm">No events generated yet. Click New Event to start.</p>
+            <div className="text-center py-16 rounded-[36px] border border-white/10 bg-white/[0.02]">
+              <Ticket className="h-10 w-10 text-white/30 mx-auto mb-3" />
+              <p className="text-white/50 text-sm">No events generated yet.</p>
+              <button 
+                onClick={() => setShowCreateModal(true)} 
+                className="text-[#d7f3f6] hover:underline text-xs mt-2 inline-block cursor-pointer font-semibold"
+              >
+                + Create your first event layout
+              </button>
             </div>
           ) : (
             <div className="space-y-4">
@@ -306,16 +316,23 @@ export default function DashboardPage() {
                 const revenue = event.seats ? event.seats.filter(s => s.status === 'BOOKED').reduce((sum, s) => sum + s.price, 0) : 0;
 
                 return (
-                  <div key={event.id} className="glass-panel p-5 rounded-2xl border border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-white/10 transition-colors">
+                  <div 
+                    key={event.id} 
+                    className="rounded-[36px] border border-white/10 bg-[#0c0c0f] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 transition-all hover:border-[#d7f3f6]/40 shadow-xl"
+                  >
                     <div className="space-y-2">
-                      <h3 className="text-lg font-bold text-white">{event.title}</h3>
-                      <div className="flex flex-wrap gap-4 text-xs text-slate-400">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5 text-indigo-400" />
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-[#3fe5a4]"></span>
+                        <h3 className="text-xl font-bold text-white">{event.title}</h3>
+                      </div>
+                      <div className="flex flex-wrap gap-4 text-xs text-white/50 font-light">
+                        <span className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-[#b0ade9]" />
                           {new Date(event.date).toLocaleDateString()}
                         </span>
-                        <span className="flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-indigo-400" />
+                        <span className="text-white/30">•</span>
+                        <span className="flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 text-[#fed0ab]" />
                           {event.location}
                         </span>
                       </div>
@@ -323,19 +340,19 @@ export default function DashboardPage() {
 
                     <div className="flex flex-wrap items-center gap-8 text-sm">
                       <div>
-                        <p className="text-xs text-slate-500 uppercase tracking-wider">Occupancy</p>
-                        <p className="font-bold text-white mt-0.5">{booked} / {total} seats ({percent}%)</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-widest font-bold">Occupancy</p>
+                        <p className="font-semibold text-white mt-0.5">{booked} / {total} ({percent}%)</p>
                       </div>
                       <div>
-                        <p className="text-xs text-slate-500 uppercase tracking-wider">Revenue</p>
-                        <p className="font-bold text-emerald-400 mt-0.5">₹{revenue.toLocaleString()}</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-widest font-bold">Revenue</p>
+                        <p className="font-semibold text-[#3fe5a4] mt-0.5">₹{revenue.toLocaleString()}</p>
                       </div>
                       
                       <Link 
                         href={`/events/${event.id}`}
-                        className="flex items-center gap-1 py-2 px-3 rounded-lg border border-white/10 bg-slate-900/50 hover:bg-slate-900 hover:text-indigo-400 text-xs text-white transition-all"
+                        className="px-5 py-2.5 rounded-full bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all flex items-center gap-1.5"
                       >
-                        Seat Map
+                        <span>View Live Map</span>
                         <ChevronRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
@@ -349,79 +366,82 @@ export default function DashboardPage() {
 
       {/* Creation Modal Overlay */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl glass-panel border border-white/10 rounded-3xl p-6 md:p-8 relative my-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/90 backdrop-blur-2xl overflow-y-auto">
+          <div className="w-full max-w-xl rounded-[40px] bg-[#101015] border border-white/20 p-8 md:p-10 relative my-8 shadow-2xl">
             <button 
               onClick={() => setShowCreateModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 hover:bg-white/5 rounded-lg cursor-pointer"
+              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
 
-            <h3 className="text-2xl font-bold text-white mb-6">Create Custom Event Layout</h3>
+            <span className="text-[10px] uppercase font-bold tracking-widest text-[#d7f3f6] bg-[#d7f3f6]/10 px-3 py-1 rounded-full">
+              New Inventory
+            </span>
+            <h3 className="text-2xl font-light text-white mt-2 mb-6">Create Custom Event Layout</h3>
 
-            <form onSubmit={handleCreateEvent} className="space-y-5 text-sm">
+            <form onSubmit={handleCreateEvent} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase">Event Title</label>
+                  <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Event Title</label>
                   <input
                     type="text"
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Coldplay Live in Mumbai"
-                    className="w-full px-3 py-2.5 border border-white/10 bg-slate-900/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="e.g. Neon Horizon Festival"
+                    className="w-full px-3.5 py-2.5 border border-white/10 bg-white/[0.02] rounded-xl text-white placeholder-white/30 focus:outline-none focus:border-[#d7f3f6]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase">Date & Time</label>
+                  <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Date & Time</label>
                   <input
                     type="datetime-local"
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2.5 border border-white/10 bg-slate-900/60 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3.5 py-2.5 border border-white/10 bg-white/[0.02] rounded-xl text-white focus:outline-none focus:border-[#d7f3f6]"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase">Venue Location</label>
+                <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Venue Location</label>
                 <input
                   type="text"
                   required
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. D.Y. Patil Stadium, Mumbai"
-                  className="w-full px-3 py-2.5 border border-white/10 bg-slate-900/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="e.g. Grand Arena, Mumbai"
+                  className="w-full px-3.5 py-2.5 border border-white/10 bg-white/[0.02] rounded-xl text-white placeholder-white/30 focus:outline-none focus:border-[#d7f3f6]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-400 uppercase">Description</label>
+                <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Description</label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Details of performance, entry terms, etc."
+                  placeholder="Details of the event, gate opening times, etc."
                   rows={2}
-                  className="w-full px-3 py-2.5 border border-white/10 bg-slate-900/60 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 border border-white/10 bg-white/[0.02] rounded-xl text-white placeholder-white/30 focus:outline-none focus:border-[#d7f3f6]"
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-white/5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-white/[0.08]">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase">Rows (Comma separated letters)</label>
+                  <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Rows (Letters)</label>
                   <input
                     type="text"
                     required
                     value={rows}
                     onChange={(e) => setRows(e.target.value)}
                     placeholder="A,B,C,D"
-                    className="w-full px-3 py-2.5 border border-white/10 bg-slate-900/60 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3.5 py-2.5 border border-white/10 bg-white/[0.02] rounded-xl text-white focus:outline-none focus:border-[#d7f3f6]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase">Seats per Row</label>
+                  <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Seats per Row</label>
                   <input
                     type="number"
                     required
@@ -429,73 +449,70 @@ export default function DashboardPage() {
                     onChange={(e) => setSeatsPerRow(e.target.value)}
                     placeholder="8"
                     min="1"
-                    className="w-full px-3 py-2.5 border border-white/10 bg-slate-900/60 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3.5 py-2.5 border border-white/10 bg-white/[0.02] rounded-xl text-white focus:outline-none focus:border-[#d7f3f6]"
                   />
                 </div>
               </div>
 
-              {/* Dynamic Seat Categories Setup */}
-              <div className="space-y-3 pt-3 border-t border-white/5">
-                <span className="text-xs font-extrabold uppercase text-indigo-400 tracking-wider">Category Configurations</span>
+              <div className="space-y-3 pt-3 border-t border-white/[0.08]">
+                <span className="text-[10px] font-bold uppercase text-[#fed0ab] tracking-widest">Pricing Tiers</span>
                 
-                {/* Category 1 (VIP) */}
                 <div className="grid grid-cols-3 gap-3 items-end">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase">Category 1 Name</label>
+                    <label className="text-[10px] font-semibold text-white/40 uppercase">Tier 1 Name</label>
                     <input
                       type="text"
                       value={cat1Name}
                       onChange={(e) => setCat1Name(e.target.value)}
-                      className="w-full px-2 py-1.5 border border-white/5 bg-slate-900/40 rounded-lg text-white"
+                      className="w-full px-2.5 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-white"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase">Applied Rows</label>
+                    <label className="text-[10px] font-semibold text-white/40 uppercase">Rows</label>
                     <input
                       type="text"
                       value={cat1Rows}
                       onChange={(e) => setCat1Rows(e.target.value)}
-                      className="w-full px-2 py-1.5 border border-white/5 bg-slate-900/40 rounded-lg text-white"
+                      className="w-full px-2.5 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-white"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase">Price (₹)</label>
+                    <label className="text-[10px] font-semibold text-white/40 uppercase">Price (₹)</label>
                     <input
                       type="number"
                       value={cat1Price}
                       onChange={(e) => setCat1Price(e.target.value)}
-                      className="w-full px-2 py-1.5 border border-white/5 bg-slate-900/40 rounded-lg text-white"
+                      className="w-full px-2.5 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-white"
                     />
                   </div>
                 </div>
 
-                {/* Category 2 (General) */}
                 <div className="grid grid-cols-3 gap-3 items-end">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase">Category 2 Name</label>
+                    <label className="text-[10px] font-semibold text-white/40 uppercase">Tier 2 Name</label>
                     <input
                       type="text"
                       value={cat2Name}
                       onChange={(e) => setCat2Name(e.target.value)}
-                      className="w-full px-2 py-1.5 border border-white/5 bg-slate-900/40 rounded-lg text-white"
+                      className="w-full px-2.5 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-white"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase">Applied Rows</label>
+                    <label className="text-[10px] font-semibold text-white/40 uppercase">Rows</label>
                     <input
                       type="text"
                       value={cat2Rows}
                       onChange={(e) => setCat2Rows(e.target.value)}
-                      className="w-full px-2 py-1.5 border border-white/5 bg-slate-900/40 rounded-lg text-white"
+                      className="w-full px-2.5 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-white"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase">Price (₹)</label>
+                    <label className="text-[10px] font-semibold text-white/40 uppercase">Price (₹)</label>
                     <input
                       type="number"
                       value={cat2Price}
                       onChange={(e) => setCat2Price(e.target.value)}
-                      className="w-full px-2 py-1.5 border border-white/5 bg-slate-900/40 rounded-lg text-white"
+                      className="w-full px-2.5 py-2 border border-white/10 bg-white/[0.02] rounded-xl text-white"
                     />
                   </div>
                 </div>
@@ -505,12 +522,12 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition-all shadow-lg hover:shadow-indigo-500/20 cursor-pointer flex items-center justify-center"
+                  className="w-full py-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all cursor-pointer flex items-center justify-center shadow-[0_0_20px_rgba(255,255,255,0.2)]"
                 >
                   {submitting ? (
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
                   ) : (
-                    'Generate Seat Grid'
+                    'Publish & Generate Grid'
                   )}
                 </button>
               </div>
@@ -519,8 +536,9 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <footer className="border-t border-white/5 bg-slate-950 py-8 text-center text-xs text-slate-500 mt-12">
-        <p>&copy; {new Date().getFullYear()} TickrFlow. All rights reserved.</p>
+      {/* Footer */}
+      <footer className="border-t border-white/[0.08] bg-black py-8 text-center text-xs text-white/40 mt-12">
+        <p>&copy; {new Date().getFullYear()} TickrFlow Total Event Control Platform.</p>
       </footer>
     </div>
   );
