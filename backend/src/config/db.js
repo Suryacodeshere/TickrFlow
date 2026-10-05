@@ -177,6 +177,7 @@ class MemoryDatabase {
 
   // USER Operations
   user = {
+    count: async () => this.users.length,
     findUnique: async ({ where }) => {
       if (where.email) {
         return this.users.find(u => u.email.toLowerCase() === where.email.toLowerCase()) || null;
@@ -215,6 +216,7 @@ class MemoryDatabase {
 
   // EVENT Operations
   event = {
+    count: async () => this.events.length,
     findMany: async ({ orderBy } = {}) => {
       const formatted = this.events.map(ev => this.formatEvent(ev));
       if (orderBy?.date === 'asc') {
