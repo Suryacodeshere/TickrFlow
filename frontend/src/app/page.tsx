@@ -89,6 +89,10 @@ export default function LandingPage() {
       const response = await fetch(`${backendUrl}/api/bookings/my-bookings`, {
         headers: getAuthHeaders(),
       });
+      if (response.status === 401) {
+        logout();
+        return;
+      }
       if (response.ok) {
         const data = await response.json();
         setBookings(data);

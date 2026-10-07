@@ -20,7 +20,7 @@ interface Event {
 }
 
 export default function DashboardPage() {
-  const { user, loading, getAuthHeaders } = useAuth();
+  const { user, loading, getAuthHeaders, logout } = useAuth();
   const router = useRouter();
   
   const [events, setEvents] = useState<Event[]>([]);
@@ -139,6 +139,10 @@ export default function DashboardPage() {
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          logout();
+          return;
+        }
         const errorData = await response.json();
         throw new Error(errorData.error || 'Failed to create event');
       }

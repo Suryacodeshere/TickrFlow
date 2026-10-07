@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'tickrflow-secret-jwt-token-key';
+const DEFAULT_JWT_SECRET = 'tickrflow-secret-jwt-token-key';
 
 export function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -10,9 +10,10 @@ export function authenticate(req, res, next) {
   }
 
   const token = authHeader.split(' ')[1];
+  const secret = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, secret);
     req.user = decoded;
     next();
   } catch (error) {

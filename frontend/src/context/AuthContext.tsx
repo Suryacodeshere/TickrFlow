@@ -34,6 +34,32 @@ const AuthContext = createContext<AuthContextType>({
 
 export const useAuth = () => useContext(AuthContext);
 
+function isTokenExpired(tokenString: string): boolean {
+  try {
+    const parts = tokenString.split('.');
+    if (parts.length !== 3) return true;
+    const base64Url = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    let jsonStr: string;
+    if (typeof window !== 'undefined' && typeof window.atob === 'function') {
+      jsonStr = decodeURIComponent(
+        atob(base64Url)
+          .split('')
+          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+    } else {
+      jsonStr = Buffer.from(base64Url, 'base64').toString('utf8');
+    }
+    const payload = JSON.parse(jsonStr);
+    if (payload.exp && typeof payload.exp === 'number') {
+      return Date.now() >= payload.exp * 1000 - 5000;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -46,13 +72,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const savedUser = localStorage.getItem('tf_user');
 
     if (savedToken && savedUser) {
-      try {
-        setToken(savedToken);
-        setUser(JSON.parse(savedUser));
-      } catch (err) {
-        console.error('Failed to parse saved user credentials:', err);
+      if (isTokenExpired(savedToken)) {
         localStorage.removeItem('tf_token');
         localStorage.removeItem('tf_user');
+      } else {
+        try {
+          setToken(savedToken);
+          setUser(JSON.parse(savedUser));
+        } catch (err) {
+          console.error('Failed to parse saved user credentials:', err);
+          localStorage.removeItem('tf_token');
+          localStorage.removeItem('tf_user');
+        }
       }
     }
     setLoading(false);
@@ -132,6 +163,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const getAuthHeaders = (): Record<string, string> => {
     const headers: Record<string, string> = {};
     if (token) {
+      if (isTokenExpired(token)) {
+        logout();
+        return headers;
+      }
       headers.Authorization = `Bearer ${token}`;
     }
     return headers;

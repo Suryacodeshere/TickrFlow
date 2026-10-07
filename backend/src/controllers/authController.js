@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { OAuth2Client } from 'google-auth-library';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'tickrflow-secret-jwt-token-key';
+const getJwtSecret = () => process.env.JWT_SECRET || 'tickrflow-secret-jwt-token-key';
 let googleClient = null;
 
 function getGoogleClient() {
@@ -48,7 +48,7 @@ export async function signup(req, res) {
     // Generate JWT
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: '24h' }
     );
 
@@ -90,7 +90,7 @@ export async function login(req, res) {
     // Generate JWT
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: '24h' }
     );
 
@@ -190,7 +190,7 @@ export async function googleLogin(req, res) {
     // Generate JWT token
     const jwtToken = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: '24h' }
     );
 

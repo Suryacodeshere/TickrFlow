@@ -33,7 +33,7 @@ interface EventData {
 export default function EventBookingPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { user, getAuthHeaders } = useAuth();
+  const { user, getAuthHeaders, logout } = useAuth();
   const { socket, joinEvent, leaveEvent } = useSocket();
 
   const [event, setEvent] = useState<EventData | null>(null);
@@ -233,6 +233,10 @@ export default function EventBookingPage() {
 
       const data = await response.json();
       if (!response.ok) {
+        if (response.status === 401) {
+          logout();
+          return;
+        }
         throw new Error(data.error || 'Failed to lock seats');
       }
 
@@ -261,6 +265,10 @@ export default function EventBookingPage() {
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          logout();
+          return;
+        }
         throw new Error('Failed to unlock seats');
       }
 
@@ -290,6 +298,10 @@ export default function EventBookingPage() {
 
       const orderData = await response.json();
       if (!response.ok) {
+        if (response.status === 401) {
+          logout();
+          return;
+        }
         throw new Error(orderData.error || 'Order creation failed');
       }
 
@@ -354,6 +366,10 @@ export default function EventBookingPage() {
 
       const data = await response.json();
       if (!response.ok) {
+        if (response.status === 401) {
+          logout();
+          return;
+        }
         throw new Error(data.error || 'Payment signature verification failed');
       }
 

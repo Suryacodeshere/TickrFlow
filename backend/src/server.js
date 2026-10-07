@@ -13,6 +13,7 @@ import { connectRedis } from './config/redis.js';
 dotenv.config();
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 // Robust CORS options validating complete origin URLs
