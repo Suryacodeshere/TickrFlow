@@ -2,13 +2,12 @@ services:
   - type: web
     name: tickrflow-api
     runtime: node
-    buildCommand: npm install && npx prisma generate
+    buildCommand: npm ci && npx prisma generate
+    healthCheckPath: /ready
     startCommand: node src/server.js
     envVars:
       - key: NODE_ENV
         value: production
-      - key: ENABLE_FALLBACK_DB
-        value: true
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL

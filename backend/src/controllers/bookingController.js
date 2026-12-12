@@ -1,474 +1,185 @@
-import crypto from 'crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import Razorpay from 'razorpay';
-import prisma from '../config/db.js';
-import { lockSeat, unlockSeat, getSeatLockOwner } from '../config/redis.js';
+import db from '../config/db.js';
+import { mock } from '../config/runtime.js';
 import { generateQRCode } from '../utils/qrCode.js';
+import { ensure, validId, route } from '../utils/http.js';
 
-const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_placeholder';
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'rzp_test_secret_placeholder';
-const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || 'rzp_webhook_secret_placeholder';
+const { RAZORPAY_KEY_ID:key, RAZORPAY_KEY_SECRET:secret, RAZORPAY_WEBHOOK_SECRET:webhookSecret } = process.env;
+const gateway = !mock && key && secret ? new Razorpay({ key_id:key, key_secret:secret }) : null;
+const released = { heldBy:null, heldUntil:null, holdId:null };
+const notify = (req,id) => req.app.get('notify')?.(id);
+const paise = value => value.times(100).toNumber();
 
-const isMockPayment = RAZORPAY_KEY_ID === 'rzp_test_placeholder';
-
-let razorpay = null;
-if (!isMockPayment) {
-  try {
-    razorpay = new Razorpay({
-      key_id: RAZORPAY_KEY_ID,
-      key_secret: RAZORPAY_KEY_SECRET,
-    });
-  } catch (err) {
-    console.error('Failed to initialize Razorpay client:', err.message);
-  }
+function selection(req) {
+  const eventId = Number(req.body.eventId);
+  const { seatIds } = req.body;
+  ensure(validId(eventId) && Array.isArray(seatIds) && seatIds.length && seatIds.length <= 10 &&
+    seatIds.every(validId) && new Set(seatIds).size === seatIds.length,400,'Choose 1 to 10 different seats.');
+  return { eventId, seatIds, userId:req.user.id };
 }
 
-/**
- * Helper to generate random booking reference: TF-XXXX-XXXX
- */
-function generateBookingRef() {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  const part1 = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  const part2 = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  return `TF-${part1}-${part2}`;
+// Lock rows in consistent order for overlapping groups. All seats change together or none do.
+async function lockRows(tx,ids) {
+  await tx.$queryRaw`SELECT id FROM "Seat" WHERE id = ANY(${ids}::int[]) ORDER BY id FOR UPDATE`;
 }
 
-export async function lockSeatsEndpoint(req, res) {
-  try {
-    const { eventId, seatIds } = req.body;
-    const userId = req.user.id;
-
-    if (!eventId || !seatIds || !Array.isArray(seatIds) || seatIds.length === 0) {
-      return res.status(400).json({ error: 'Event ID and non-empty Seat IDs array are required' });
-    }
-
-    // Verify seats exist and belong to this event, and are currently AVAILABLE
-    const seats = await prisma.seat.findMany({
-      where: {
-        id: { in: seatIds.map(id => parseInt(id, 10)) },
-        eventId: parseInt(eventId, 10)
-      }
+export const lockSeatsEndpoint = route(async (req,res) => {
+  const {eventId,seatIds,userId} = selection(req);
+  const holdId = randomUUID();
+  const heldUntil = await db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+    await lockRows(tx,seatIds);
+    const now = new Date();
+    ensure(!await tx.seat.findFirst({where:{eventId,heldBy:userId,heldUntil:{gt:now}}}),
+      409,'Release your current hold before selecting new seats.');
+    const expires = new Date(now.getTime()+300000);
+    const result = await tx.seat.updateMany({
+      where:{eventId,id:{in:seatIds},status:'AVAILABLE',event:{date:{gt:now}},
+        OR:[{heldUntil:null},{heldUntil:{lte:now}}]},
+      data:{heldBy:userId,holdId,heldUntil:expires}
     });
-
-    if (seats.length !== seatIds.length) {
-      return res.status(404).json({ error: 'One or more seats not found' });
-    }
-
-    // Verify database booking status
-    const unavailableSeats = seats.filter(s => s.status === 'BOOKED');
-    if (unavailableSeats.length > 0) {
-      return res.status(409).json({ error: 'One or more seats are already booked' });
-    }
-
-    // Attempt to acquire Redis locks sequentially
-    const lockedSoFar = [];
-    let success = true;
-    for (const seat of seats) {
-      const acquired = await lockSeat(eventId, seat.id, userId, 300); // 5-minute hold
-      if (acquired) {
-        lockedSoFar.push(seat.id);
-      } else {
-        success = false;
-        break;
-      }
-    }
-
-    if (!success) {
-      // Rollback: unlock seats locked in this request
-      for (const seatId of lockedSoFar) {
-        await unlockSeat(eventId, seatId, userId);
-      }
-      return res.status(409).json({
-        error: 'One or more seats are currently held by another user. Try again.'
-      });
-    }
-
-    // Broadcast live lock event via WebSockets
-    const io = req.app.get('socketio');
-    if (io) {
-      io.to(`event:${eventId}`).emit('seats:locked', {
-        seatIds: lockedSoFar,
-        userId: userId
-      });
-    }
-
-    res.json({
-      message: 'Seats temporarily locked for 5 minutes',
-      seatIds: lockedSoFar
-    });
-  } catch (error) {
-    console.error('Lock seats endpoint error:', error);
-    res.status(500).json({ error: 'Failed to reserve seats' });
-  }
-}
-
-export async function unlockSeatsEndpoint(req, res) {
-  try {
-    const { eventId, seatIds } = req.body;
-    const userId = req.user.id;
-
-    if (!eventId || !seatIds || !Array.isArray(seatIds) || seatIds.length === 0) {
-      return res.status(400).json({ error: 'Event ID and Seat IDs array are required' });
-    }
-
-    const unlocked = [];
-    for (const seatId of seatIds) {
-      const didUnlock = await unlockSeat(eventId, seatId, userId);
-      if (didUnlock) {
-        unlocked.push(seatId);
-      }
-    }
-
-    if (unlocked.length > 0) {
-      const io = req.app.get('socketio');
-      if (io) {
-        io.to(`event:${eventId}`).emit('seats:unlocked', {
-          seatIds: unlocked
-        });
-      }
-    }
-
-    res.json({
-      message: 'Seats unlocked successfully',
-      unlockedSeatIds: unlocked
-    });
-  } catch (error) {
-    console.error('Unlock seats endpoint error:', error);
-    res.status(500).json({ error: 'Failed to release seats' });
-  }
-}
-
-export async function createOrder(req, res) {
-  try {
-    const { eventId, seatIds } = req.body;
-    const userId = req.user.id;
-
-    if (!eventId || !seatIds || !Array.isArray(seatIds) || seatIds.length === 0) {
-      return res.status(400).json({ error: 'Event ID and Seat IDs array are required' });
-    }
-
-    // Verify seats belong to event and are locked by this user
-    const seats = await prisma.seat.findMany({
-      where: {
-        id: { in: seatIds.map(id => parseInt(id, 10)) },
-        eventId: parseInt(eventId, 10)
-      }
-    });
-
-    if (seats.length !== seatIds.length) {
-      return res.status(404).json({ error: 'One or more seats not found' });
-    }
-
-    // Check lock ownership for each seat
-    for (const seat of seats) {
-      const owner = await getSeatLockOwner(eventId, seat.id);
-      if (owner !== String(userId)) {
-        return res.status(403).json({
-          error: `You do not hold the lock for seat ${seat.row}${seat.number}. It may have expired.`
-        });
-      }
-    }
-
-    // Calculate total price
-    const totalAmount = seats.reduce((sum, seat) => sum + seat.price, 0);
-    const bookingRef = generateBookingRef();
-
-    let razorpayOrderId = `mock_order_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-
-    if (!isMockPayment && razorpay) {
-      // Create actual Razorpay order
-      const options = {
-        amount: Math.round(totalAmount * 100), // Razorpay accepts paisa (amount * 100)
-        currency: 'INR',
-        receipt: bookingRef
-      };
-      const order = await razorpay.orders.create(options);
-      razorpayOrderId = order.id;
-    }
-
-    // Database record in PENDING status using Prisma transaction
-    const booking = await prisma.$transaction(async (tx) => {
-      const newBooking = await tx.booking.create({
-        data: {
-          bookingRef,
-          userId,
-          eventId: parseInt(eventId, 10),
-          totalAmount,
-          status: 'PENDING',
-          seats: {
-            create: seats.map(s => ({
-              seatId: s.id
-            }))
-          }
-        }
-      });
-
-      await tx.payment.create({
-        data: {
-          bookingId: newBooking.id,
-          razorpayOrderId,
-          amount: totalAmount,
-          status: 'PENDING'
-        }
-      });
-
-      return newBooking;
-    });
-
-    res.status(201).json({
-      bookingId: booking.id,
-      bookingRef: booking.bookingRef,
-      razorpayOrderId,
-      amount: totalAmount,
-      currency: 'INR',
-      keyId: isMockPayment ? 'mock' : RAZORPAY_KEY_ID,
-      isMock: isMockPayment
-    });
-  } catch (error) {
-    console.error('Create order error:', error);
-    res.status(500).json({ error: 'Failed to initiate checkout process' });
-  }
-}
-
-/**
- * Shared logic to finalize a booking upon payment success
- */
-async function finalizeBooking(razorpayOrderId, razorpayPaymentId, razorpaySignature) {
-  // Find pending payment
-  const payment = await prisma.payment.findUnique({
-    where: { razorpayOrderId },
-    include: {
-      booking: {
-        include: {
-          seats: {
-            include: { seat: true }
-          },
-          user: true
-        }
-      }
-    }
+    ensure(result.count === seatIds.length,409,'These seats are no longer available.');
+    return expires;
   });
+  notify(req,eventId);
+  res.json({seatIds,holdId,heldUntil,serverTime:new Date()});
+});
 
-  if (!payment) {
-    throw new Error('Payment record not found for Order ID: ' + razorpayOrderId);
-  }
+export const unlockSeatsEndpoint = route(async (req,res) => {
+  const {eventId,userId} = selection(req);
+  const {holdId} = req.body;
+  ensure(typeof holdId === 'string',400,'Missing reservation');
+  const result = await db.seat.updateMany({ where:{eventId,heldBy:userId,holdId}, data:released });
+  if (result.count) notify(req,eventId);
+  res.json({released:result.count});
+});
 
-  if (payment.status === 'SUCCESS') {
-    return payment.booking; // Already processed
-  }
-
-  const booking = payment.booking;
-  const seatIds = booking.seats.map(bs => bs.seatId);
-  const eventId = booking.eventId;
-
-  // Final confirmation transaction
-  const updatedBooking = await prisma.$transaction(async (tx) => {
-    // Double check seat booking status in Postgres
-    const checkSeats = await tx.seat.findMany({
-      where: { id: { in: seatIds } },
-      select: { id: true, status: true, row: true, number: true }
-    });
-
-    const alreadyBooked = checkSeats.filter(s => s.status === 'BOOKED');
-    if (alreadyBooked.length > 0) {
-      throw new Error(`Seats ${alreadyBooked.map(s => `${s.row}${s.number}`).join(', ')} already booked`);
+export const createOrder = route(async (req,res) => {
+  const {eventId,seatIds,userId} = selection(req);
+  const {holdId} = req.body;
+  ensure(typeof holdId === 'string',400,'Missing reservation');
+  const now = new Date();
+  const seats = await db.seat.findMany({where:{eventId,heldBy:userId,holdId,heldUntil:{gt:now},
+    status:'AVAILABLE',event:{date:{gt:now}}}});
+  ensure(seats.length === seatIds.length && seats.every(s=>seatIds.includes(s.id)),409,'Reservation expired or changed.');
+  const total = seats.reduce((sum,s)=>sum+paise(s.price),0);
+  ensure(total > 0,400,'Invalid ticket price');
+  const lookup = () => db.booking.findUnique({where:{holdId},include:{payment:true}});
+  let booking = await lookup();
+  if (!booking) {
+    const bookingRef = 'TF-'+randomUUID();
+    const order = mock ? {id:'mock_'+randomUUID()} :
+      await gateway.orders.create({amount:total,currency:'INR',receipt:bookingRef});
+    try {
+      booking = await db.booking.create({data:{
+        bookingRef,userId,eventId,holdId,totalAmount:total/100,status:'PENDING',
+        seats:{create:seatIds.map(seatId=>({seatId}))},
+        payment:{create:{razorpayOrderId:order.id,amount:total/100,status:'PENDING'}}
+      },include:{payment:true}});
+    } catch (error) {
+      if (error.code !== 'P2002') throw error;
+      booking = await lookup();
     }
+  }
+  ensure(booking?.status === 'PENDING' && seats[0].heldUntil > new Date(),409,'Reservation no longer pending.');
+  res.status(201).json({bookingId:booking.id,bookingRef:booking.bookingRef,
+    razorpayOrderId:booking.payment.razorpayOrderId,amount:Number(booking.totalAmount),
+    currency:'INR',keyId:mock?'mock':key,isMock:mock});
+});
 
-    // 1. Update seats status to BOOKED
-    await tx.seat.updateMany({
-      where: { id: { in: seatIds } },
-      data: { status: 'BOOKED' }
-    });
+export function verifySignature(body,signature,signingKey) {
+  ensure(signingKey && typeof signature === 'string' && /^[a-f0-9]{64}$/.test(signature) &&
+    timingSafeEqual(createHmac('sha256',signingKey).update(body).digest(),Buffer.from(signature,'hex')),
+    400,'Invalid signature');
+}
 
-    // 2. Generate QR Code containing Ticket details
-    const ticketData = JSON.stringify({
-      ref: booking.bookingRef,
-      event: eventId,
-      user: booking.userId,
-      seats: checkSeats.map(s => `${s.row}${s.number}`).join(','),
-      amount: booking.totalAmount
-    });
-    const qrCodeDataUrl = await generateQRCode(ticketData);
-
-    // 3. Confirm the Booking
-    const confBooking = await tx.booking.update({
-      where: { id: booking.id },
-      data: {
-        status: 'CONFIRMED',
-        qrCode: qrCodeDataUrl
-      }
-    });
-
-    // 4. Update the Payment
-    await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: 'SUCCESS',
-        razorpayPaymentId,
-        razorpaySignature
-      }
-    });
-
-    return confBooking;
+// Both callback and webhook serialize on the same payment. Keep gateway calls outside this transaction.
+export async function settle(entity) {
+  ensure(entity?.status === 'captured' && typeof entity.id === 'string' && typeof entity.order_id === 'string',
+    409,'Payment is awaiting capture. Check My Tickets before paying again.');
+  return db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE "razorpayOrderId"=${entity.order_id} FOR UPDATE`;
+    const payment = await tx.payment.findUnique({where:{razorpayOrderId:entity.order_id},
+      include:{booking:{include:{seats:true,event:{select:{date:true}}}}}});
+    ensure(payment,404,'Unknown order');
+    const booking = payment.booking;
+    if (payment.status !== 'PENDING') {
+      ensure(payment.razorpayPaymentId === entity.id,409,'Payment mismatch');
+      return booking;
+    }
+    const ids = booking.seats.map(s=>s.seatId);
+    await lockRows(tx,ids);
+    const now = new Date();
+    const where = {id:{in:ids},eventId:booking.eventId,heldBy:booking.userId,
+      holdId:booking.holdId,heldUntil:{gt:now},status:'AVAILABLE'};
+    const valid = booking.status === 'PENDING' && booking.holdId && booking.event.date > now &&
+      entity.currency === 'INR' && Number(entity.amount) === paise(payment.amount) &&
+      payment.amount.equals(booking.totalAmount) && ids.length && await tx.seat.count({where}) === ids.length;
+    if (valid) {
+      const changed = await tx.seat.updateMany({where,data:{...released,status:'BOOKED'}});
+      ensure(changed.count === ids.length,409,'Seat conflict');
+    }
+    await tx.payment.update({where:{id:payment.id},data:{
+      status:valid?'SUCCESS':'REFUND_REQUIRED',razorpayPaymentId:entity.id
+    }});
+    return tx.booking.update({where:{id:booking.id},data:{status:valid?'CONFIRMED':'FAILED'}});
   });
-
-  // 5. Clean up Redis Locks
-  for (const seatId of seatIds) {
-    // Explicit unlock to clear key
-    await unlockSeat(eventId, seatId, booking.userId);
-  }
-
-  return updatedBooking;
 }
 
-/**
- * Verify & confirm payment via direct API call (Client-side success callback fallback or testing)
- */
-export async function verifyPaymentEndpoint(req, res) {
-  try {
-    const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+export const verifyPaymentEndpoint = route(async (req,res) => {
+  const {razorpayOrderId:order,razorpayPaymentId:id,razorpaySignature} = req.body;
+  ensure(typeof order === 'string' && typeof id === 'string' && /^[\w-]{1,100}$/.test(id),400,'Invalid payment');
+  const payment = await db.payment.findFirst({where:{razorpayOrderId:order,booking:{userId:req.user.id}}});
+  ensure(payment,404,'Unknown order');
+  if (!mock) verifySignature(order+'|'+id,razorpaySignature,secret);
+  const entity = mock ? {order_id:order,id,status:'captured',amount:paise(payment.amount),currency:'INR'} :
+    await gateway.payments.fetch(id);
+  ensure(entity.order_id === order && entity.id === id,400,'Payment mismatch');
+  const booking = await settle(entity);
+  notify(req,booking.eventId);
+  ensure(booking.status === 'CONFIRMED',409,'Payment received but seats unavailable. Refund review required. See My Tickets.');
+  res.json({booking:{id:booking.id,bookingRef:booking.bookingRef,status:booking.status}});
+});
 
-    if (!razorpayOrderId || !razorpayPaymentId) {
-      return res.status(400).json({ error: 'Missing payment confirmation parameters' });
-    }
-
-    // Verify signature if not in mock mode
-    if (!isMockPayment) {
-      if (!razorpaySignature) {
-        return res.status(400).json({ error: 'Missing razorpay signature' });
-      }
-      
-      const text = razorpayOrderId + '|' + razorpayPaymentId;
-      const expectedSignature = crypto
-        .createHmac('sha256', RAZORPAY_KEY_SECRET)
-        .update(text)
-        .digest('hex');
-
-      if (expectedSignature !== razorpaySignature) {
-        return res.status(400).json({ error: 'Invalid payment signature verification failed' });
-      }
-    }
-
-    // Finalize the booking in database
-    const confirmedBooking = await finalizeBooking(
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature || 'mock_signature'
-    );
-
-    // Broadcast booking update to all sockets in room
-    const io = req.app.get('socketio');
-    if (io) {
-      const seatIds = confirmedBooking.seats ? confirmedBooking.seats.map(bs => bs.seatId) : [];
-      // If we don't have seats in confirmedBooking, we fetch them
-      const bookingSeats = await prisma.bookingSeat.findMany({
-        where: { bookingId: confirmedBooking.id }
-      });
-      const ids = bookingSeats.map(bs => bs.seatId);
-
-      io.to(`event:${confirmedBooking.eventId}`).emit('seats:booked', {
-        seatIds: ids
-      });
-    }
-
-    res.json({
-      message: 'Payment verified and booking confirmed',
-      booking: {
-        id: confirmedBooking.id,
-        bookingRef: confirmedBooking.bookingRef,
-        qrCode: confirmedBooking.qrCode,
-        status: confirmedBooking.status
-      }
-    });
-  } catch (error) {
-    console.error('Verify payment endpoint error:', error);
-    res.status(500).json({ error: error.message || 'Payment confirmation failed' });
+export const razorpayWebhook = route(async (req,res) => {
+  ensure(!mock,404,'Webhook disabled');
+  verifySignature(req.body,req.headers['x-razorpay-signature'],webhookSecret);
+  const event = JSON.parse(req.body.toString('utf8'));
+  if (['payment.captured','order.paid'].includes(event.event)) {
+    const booking = await settle(event.payload?.payment?.entity);
+    notify(req,booking.eventId);
   }
-}
+  res.sendStatus(200);
+});
 
-/**
- * Handle Webhook sent by Razorpay asynchronously
- */
-export async function razorpayWebhook(req, res) {
-  try {
-    const signature = req.headers['x-razorpay-signature'];
-    if (!signature) {
-      return res.status(400).send('Webhook signature required');
-    }
+export const getUserBookings = route(async (req,res) => {
+  const before = Number(req.query.before);
+  const bookings = await db.booking.findMany({
+    where:{userId:req.user.id,...(validId(before)?{id:{lt:before}}:{})},
+    select:{id:true,bookingRef:true,status:true,totalAmount:true,createdAt:true,checkedInAt:true,
+      event:{select:{id:true,title:true,location:true,date:true}},
+      seats:{select:{seat:{select:{row:true,number:true,category:true,holdId:true,heldUntil:true}}}},
+      holdId:true,payment:{select:{status:true}}},
+    orderBy:{id:'desc'},take:20
+  });
+  res.json(await Promise.all(bookings.map(async ({holdId,payment,seats,...b}) => ({
+    ...b,totalAmount:Number(b.totalAmount),
+    status:payment?.status === 'REFUND_REQUIRED'?'REFUND REVIEW':
+      b.status === 'PENDING' && seats.some(({seat})=>seat.holdId !== holdId || !(seat.heldUntil > new Date()))?'EXPIRED':b.status,
+    seats:seats.map(({seat:{row,number,category}})=>({seat:{row,number,category}})),
+    qrCode:b.status === 'CONFIRMED' && !b.checkedInAt ? await generateQRCode(b.bookingRef) : null
+  }))));
+});
 
-    // Validate Signature
-    const expectedSignature = crypto
-      .createHmac('sha256', RAZORPAY_WEBHOOK_SECRET)
-      .update(JSON.stringify(req.body))
-      .digest('hex');
-
-    if (expectedSignature !== signature) {
-      console.warn('⚠️ Webhook Signature verification failed');
-      return res.status(400).send('Invalid webhook signature');
-    }
-
-    const event = req.body.event;
-    console.log(`📡 Razorpay Webhook Event Received: ${event}`);
-
-    // Handle payment capture / order paid events
-    if (event === 'payment.captured' || event === 'order.paid') {
-      const paymentEntity = req.body.payload.payment.entity;
-      const razorpayOrderId = paymentEntity.order_id;
-      const razorpayPaymentId = paymentEntity.id;
-      const razorpaySignature = signature; // Use webhook signature as proof
-
-      // Process finalizing booking
-      const confirmedBooking = await finalizeBooking(razorpayOrderId, razorpayPaymentId, razorpaySignature);
-
-      // Broadcast booked seats status
-      const io = req.app.get('socketio');
-      if (io) {
-        const bookingSeats = await prisma.bookingSeat.findMany({
-          where: { bookingId: confirmedBooking.id }
-        });
-        const ids = bookingSeats.map(bs => bs.seatId);
-
-        io.to(`event:${confirmedBooking.eventId}`).emit('seats:booked', {
-          seatIds: ids
-        });
-      }
-      
-      console.log(`✅ Webhook confirmed booking ID ${confirmedBooking.id} (Ref: ${confirmedBooking.bookingRef})`);
-    }
-
-    res.json({ status: 'ok' });
-  } catch (error) {
-    console.error('Razorpay Webhook processing error:', error);
-    // Return 500 so Razorpay retries if it was an internal DB error, but 200 for business validation failures
-    res.status(500).send('Webhook processing failed');
-  }
-}
-
-/**
- * Fetch attendee bookings
- */
-export async function getUserBookings(req, res) {
-  try {
-    const userId = req.user.id;
-    const bookings = await prisma.booking.findMany({
-      where: { userId },
-      include: {
-        event: {
-          select: { title: true, date: true, location: true }
-        },
-        seats: {
-          include: {
-            seat: {
-              select: { row: true, number: true, category: true }
-            }
-          }
-        }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    res.json(bookings);
-  } catch (error) {
-    console.error('Get user bookings error:', error);
-    res.status(500).json({ error: 'Failed to fetch bookings' });
-  }
-}
+export const checkIn = route(async (req,res) => {
+  const {bookingRef,eventId} = req.body;
+  ensure(validId(eventId) && typeof bookingRef === 'string' && bookingRef.trim(),400,'Enter a ticket reference.');
+  const result = await db.booking.updateMany({
+    where:{bookingRef:bookingRef.trim(),eventId,event:{organizerId:req.user.id},status:'CONFIRMED',checkedInAt:null},
+    data:{checkedInAt:new Date()}
+  });
+  ensure(result.count,409,'Invalid ticket for this event or already admitted.');
+  const ticket = await db.booking.findUnique({where:{bookingRef:bookingRef.trim()},select:{_count:{select:{seats:true}}}});
+  res.json({admitted:ticket._count.seats});
+});

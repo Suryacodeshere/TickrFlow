@@ -7,6 +7,7 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // Initialize Lenis with award-winning luxury momentum configuration
     const lenis = new Lenis({
       duration: 1.25,
@@ -14,6 +15,7 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
       orientation: 'vertical',
       gestureOrientation: 'vertical',
       smoothWheel: true,
+      allowNestedScroll: true,
       wheelMultiplier: 0.85,
       touchMultiplier: 1.5,
     });
@@ -21,7 +23,6 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
     lenisRef.current = lenis;
 
     // Expose lenis to window for programmatic scrolling (e.g. anchors)
-    (window as any).lenis = lenis;
 
     let animationFrameId: number;
 
@@ -56,7 +57,6 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
       document.removeEventListener('click', handleAnchorClick);
       cancelAnimationFrame(animationFrameId);
       lenis.destroy();
-      (window as any).lenis = null;
     };
   }, []);
 

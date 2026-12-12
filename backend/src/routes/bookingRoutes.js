@@ -4,16 +4,14 @@ import {
   unlockSeatsEndpoint,
   createOrder,
   verifyPaymentEndpoint,
-  razorpayWebhook,
+  checkIn,
   getUserBookings
 } from '../controllers/bookingController.js';
-import { authenticate } from '../middlewares/authMiddleware.js';
+import { authenticate, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
-// Public webhook route (called by Razorpay)
-router.post('/webhook', express.raw({ type: 'application/json' }), razorpayWebhook);
-
+router.post('/check-in', authenticate, requireRole('ORGANIZER'), checkIn);
 // Protected routes (require JWT)
 router.post('/lock', authenticate, lockSeatsEndpoint);
 router.post('/unlock', authenticate, unlockSeatsEndpoint);

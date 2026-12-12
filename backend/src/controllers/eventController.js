@@ -1,262 +1,68 @@
-import prisma from '../config/db.js';
-import { getLockedSeatsForEvent } from '../config/redis.js';
+import db from '../config/db.js';
+import { route, ensure, validId } from '../utils/http.js';
 
-function getFutureDate(daysAhead) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + daysAhead);
-  d.setUTCHours(14, 0, 0, 0); // 19:30 IST (UTC+5:30)
-  return d;
-}
+const fields = { id:true, title:true, description:true, location:true, date:true, totalSeats:true };
 
-export async function createEvent(req, res) {
-  try {
-    const { title, description, date, location, rows, seatsPerRow, seatCategories } = req.body;
-
-    if (!title || !date || !location || !rows || !seatsPerRow || !seatCategories) {
-      return res.status(400).json({ error: 'Missing required event creation fields' });
+export const createEvent = route(async (req,res) => {
+  const { title, location, date, description = '', rows, seatsPerRow, seatCategories } = req.body;
+  const starts = new Date(date);
+  ensure([title,location].every(v => typeof v === 'string' && v.trim() && v.length <= 160)
+    && typeof description === 'string' && description.length <= 4000 && starts > new Date(),
+    400, 'Enter a title, venue and future event date.');
+  ensure(Array.isArray(rows) && rows.length && new Set(rows).size === rows.length &&
+    rows.every(row => typeof row === 'string' && /^[A-Z0-9]{1,5}$/.test(row)) &&
+    validId(seatsPerRow) && seatsPerRow <= 100 && rows.length * seatsPerRow <= 5000,
+    400, 'Use unique row labels, up to 100 seats per row and 5,000 seats in total.');
+  const tiers = new Map();
+  for (const [category, config] of Object.entries(seatCategories ?? {})) {
+    ensure(category.trim() && category.length <= 50 && Array.isArray(config?.rows) &&
+      typeof config.price === 'number' && config.price >= 1 && config.price <= 100000 &&
+      Number(config.price.toFixed(2)) === config.price, 400, 'Enter a valid tier and price in rupees.');
+    for (const row of config.rows) {
+      ensure(rows.includes(row) && !tiers.has(row), 400, 'Assign every row to exactly one tier.');
+      tiers.set(row, { category, price:config.price });
     }
-
-    // Parse seatsPerRow to integer
-    const colsCount = parseInt(seatsPerRow, 10);
-    if (isNaN(colsCount) || colsCount <= 0) {
-      return res.status(400).json({ error: 'Invalid seats per row configuration' });
-    }
-
-    // seatCategories structure: { VIP: { rows: ['A', 'B'], price: 1500 }, General: { rows: ['C', 'D', 'E'], price: 500 } }
-    const rowCategoryMap = new Map();
-    for (const [categoryName, config] of Object.entries(seatCategories)) {
-      const configRows = Array.isArray(config.rows) ? config.rows : [config.rows];
-      for (const row of configRows) {
-        rowCategoryMap.set(row.toUpperCase(), {
-          name: categoryName,
-          price: parseFloat(config.price) || 0
-        });
-      }
-    }
-
-    // Create the event in a transaction, then create seats
-    const event = await prisma.$transaction(async (tx) => {
-      const totalSeatsCount = rows.length * colsCount;
-      
-      const newEvent = await tx.event.create({
-        data: {
-          title,
-          description: description || '',
-          date: new Date(date),
-          location,
-          totalSeats: totalSeatsCount
-        }
-      });
-
-      // Prepare seats data
-      const seatsData = [];
-      for (const rowLetter of rows) {
-        const uRow = rowLetter.toUpperCase();
-        const catInfo = rowCategoryMap.get(uRow) || { name: 'General', price: 500 };
-
-        for (let col = 1; col <= colsCount; col++) {
-          seatsData.push({
-            eventId: newEvent.id,
-            row: uRow,
-            number: col,
-            category: catInfo.name,
-            price: catInfo.price,
-            status: 'AVAILABLE'
-          });
-        }
-      }
-
-      // Bulk insert seats
-      await tx.seat.createMany({
-        data: seatsData
-      });
-
-      return newEvent;
-    });
-
-    // Return created event with its seats
-    const eventWithSeats = await prisma.event.findUnique({
-      where: { id: event.id },
-      include: { seats: true }
-    });
-
-    res.status(201).json(eventWithSeats);
-  } catch (error) {
-    console.error('Create event error:', error);
-    res.status(500).json({ error: 'Failed to create event and seats' });
   }
-}
+  ensure(tiers.size === rows.length, 400, 'Assign every row to a price tier.');
+  const seats = rows.flatMap(row => Array.from({ length: seatsPerRow }, (_,i) =>
+    ({ row, number:i+1, ...tiers.get(row) })));
+  res.status(201).json(await db.event.create({
+    data: { organizerId:req.user.id, title:title.trim(), location:location.trim(), description,
+      date:starts, totalSeats:seats.length, seats:{createMany:{data:seats}} }, select:fields
+  }));
+});
 
-let seedPromise = null;
+export const getAllEvents = route(async (req,res) => {
+  const events = await db.event.findMany({
+    where:{ date:{gt:new Date()} }, orderBy:[{date:'asc'},{id:'asc'}],
+    select:{ ...fields, _count:{select:{ seats:{where:{status:'AVAILABLE'}} }} }
+  });
+  res.json(events.map(({_count,...event}) => ({ ...event, remaining:_count.seats })));
+});
 
-async function seedDefaultEventsIfEmpty() {
-  if (seedPromise) return seedPromise;
+export const dashboard = route(async (req,res) => {
+  const rows = await db.$queryRaw`
+    SELECT e.id, e.title, e.date, e.location, e."totalSeats",
+      COUNT(s.id)::int AS booked, COALESCE(SUM(s.price),0)::float8 AS revenue,
+      (SELECT COUNT(*)::int FROM "Booking" b WHERE b."eventId"=e.id AND b."checkedInAt" IS NOT NULL) AS admitted
+    FROM "Event" e LEFT JOIN "Seat" s ON s."eventId"=e.id AND s.status='BOOKED'
+    WHERE e."organizerId"=${req.user.id} GROUP BY e.id ORDER BY e.date DESC`;
+  res.json(rows);
+});
 
-  seedPromise = (async () => {
-    try {
-      await prisma.$transaction(async (tx) => {
-        const count = await tx.event.count();
-        if (count > 0) return;
-
-        console.log('🌱 Database has 0 events. Auto-seeding default future events atomically...');
-
-        const eventsData = [
-          {
-            title: 'Coldplay Live: Music of the Spheres',
-            description: 'Experience Coldplay live in Mumbai. An evening filled with lights, color, and stellar performances.',
-            date: getFutureDate(30),
-            location: 'D.Y. Patil Stadium, Mumbai',
-            totalSeats: 40,
-            seatsConfig: [
-              { rows: ['A', 'B'], cols: 8, category: 'VIP', price: 1500 },
-              { rows: ['C', 'D'], cols: 8, category: 'General', price: 800 },
-              { rows: ['E'], cols: 8, category: 'Balcony', price: 500 },
-            ],
-          },
-          {
-            title: 'Boiler Room: Techno Syndicate',
-            description: 'An underground warehouse techno session featuring international underground producers and DJs.',
-            date: getFutureDate(15),
-            location: 'The Warehouse Project, Bangalore',
-            totalSeats: 18,
-            seatsConfig: [
-              { rows: ['A'], cols: 6, category: 'VIP', price: 1200 },
-              { rows: ['B', 'C'], cols: 6, category: 'General', price: 600 },
-            ],
-          },
-          {
-            title: 'Dua Lipa: Radical Optimism Tour',
-            description: 'Global pop phenomenon Dua Lipa brings her electrifying arena tour with full stage production and live band.',
-            date: getFutureDate(45),
-            location: 'Jawaharlal Nehru Stadium, Delhi NCR',
-            totalSeats: 36,
-            seatsConfig: [
-              { rows: ['A', 'B'], cols: 9, category: 'VIP', price: 1800 },
-              { rows: ['C', 'D'], cols: 9, category: 'General', price: 900 },
-            ],
-          },
-          {
-            title: 'Arijit Singh: Symphony of Souls Live',
-            description: 'A mesmerizing 3-hour orchestral concert featuring Arijit Singh accompanied by a 40-piece grand orchestra.',
-            date: getFutureDate(60),
-            location: 'Gachibowli Outdoor Stadium, Hyderabad',
-            totalSeats: 40,
-            seatsConfig: [
-              { rows: ['A'], cols: 8, category: 'VIP', price: 2000 },
-              { rows: ['B', 'C', 'D'], cols: 8, category: 'General', price: 1000 },
-              { rows: ['E'], cols: 8, category: 'Balcony', price: 600 },
-            ],
-          },
-          {
-            title: 'Sunburn Electronic Arena: Goa',
-            description: "Asia's largest dance music festival featuring world top DJs, cutting-edge visual laser stages, and seaside vibes.",
-            date: getFutureDate(22),
-            location: 'Vagator Beach Arena, Goa',
-            totalSeats: 30,
-            seatsConfig: [
-              { rows: ['A', 'B'], cols: 6, category: 'VIP', price: 2500 },
-              { rows: ['C', 'D', 'E'], cols: 6, category: 'General', price: 1200 },
-            ],
-          },
-        ];
-
-        for (const item of eventsData) {
-          const created = await tx.event.create({
-            data: {
-              title: item.title,
-              description: item.description,
-              date: item.date,
-              location: item.location,
-              totalSeats: item.totalSeats,
-            },
-          });
-
-          const seatsData = [];
-          for (const { rows, cols, category, price } of item.seatsConfig) {
-            for (const r of rows) {
-              for (let col = 1; col <= cols; col++) {
-                seatsData.push({
-                  eventId: created.id,
-                  row: r,
-                  number: col,
-                  category,
-                  price,
-                  status: 'AVAILABLE',
-                });
-              }
-            }
-          }
-
-          await tx.seat.createMany({ data: seatsData });
-        }
-        console.log('✅ Auto-seeded 5 default future events and seats atomically.');
-      });
-    } finally {
-      seedPromise = null;
-    }
-  })();
-
-  return seedPromise;
-}
-
-export async function getAllEvents(req, res) {
-  try {
-    await seedDefaultEventsIfEmpty().catch(err => {
-      console.warn('Auto-seed default events check warning:', err.message);
-    });
-
-    const events = await prisma.event.findMany({
-      orderBy: { date: 'asc' }
-    });
-
-    res.json(events);
-  } catch (error) {
-    console.error('Get all events error:', error);
-    res.status(500).json({ error: 'Failed to fetch events' });
-  }
-}
-
-export async function getEventDetails(req, res) {
-  try {
-    const eventId = parseInt(req.params.id, 10);
-    if (isNaN(eventId)) {
-      return res.status(400).json({ error: 'Invalid event ID' });
-    }
-
-    const event = await prisma.event.findUnique({
-      where: { id: eventId },
-      include: {
-        seats: {
-          orderBy: [
-            { row: 'asc' },
-            { number: 'asc' }
-          ]
-        }
-      }
-    });
-
-    if (!event) {
-      return res.status(404).json({ error: 'Event not found' });
-    }
-
-    const lockedSeatsMap = await getLockedSeatsForEvent(eventId);
-
-    const seatsWithLocks = (event.seats || []).map(seat => {
-      const lockedBy = lockedSeatsMap[seat.id] || null;
-      return {
-        ...seat,
-        isLocked: lockedBy !== null,
-        lockedBy: lockedBy
-      };
-    });
-
-    res.json({
-      ...event,
-      seats: seatsWithLocks
-    });
-  } catch (error) {
-    console.error('Get event details error:', error);
-    res.status(500).json({ error: 'Failed to fetch event details' });
-  }
-}
-
+export const getEventDetails = route(async (req,res) => {
+  const id = Number(req.params.id);
+  ensure(validId(id),400,'Invalid event');
+  const event = await db.event.findUnique({where:{id}, select:{
+    ...fields, seats:{orderBy:[{row:'asc'},{number:'asc'}]}
+  }});
+  ensure(event,404,'Event not found');
+  const now = new Date();
+  const seats = event.seats.map(({heldUntil,heldBy,holdId,price,...seat}) => ({
+    ...seat, price:Number(price), isLocked:heldUntil > now,
+    heldUntil:heldUntil > now ? heldUntil : null,
+    mine:heldUntil > now && heldBy === req.user?.id,
+    holdId:heldUntil > now && heldBy === req.user?.id ? holdId : undefined
+  }));
+  res.json({...event, seats, serverTime:now});
+});

@@ -1,7 +1,9 @@
 import http from 'k6/http';
-import { check, sleep } from 'k6';
+import { check, fail } from 'k6';
 
-// k6 configuration options
+import { Counter } from 'k6/metrics';
+const wins = new Counter('reservations');
+const conflicts = new Counter('conflicts');
 export const options = {
   scenarios: {
     hotSeatStress: {
@@ -12,9 +14,10 @@ export const options = {
     }
   },
   thresholds: {
-    // Assertions: we expect the rate of successful locking to be exactly 1 out of 50
-    // (i.e. 2% success rate, 98% conflict rate)
-    http_req_failed: ['rate>0.9'], // We expect most requests to fail (return 409 conflict)
+    reservations: ['count==1'],
+    conflicts: ['count==49'],
+    checks: ['rate==1'],
+    http_req_failed: ['rate==0'],
   }
 };
 
@@ -23,6 +26,7 @@ const BASE_URL = __ENV.API_URL || 'http://localhost:5000';
 // Setup phase: runs once. Here, we registers/logs in 50 test users to get their JWT tokens
 export function setup() {
   const tokens = [];
+  if (!__ENV.EVENT_ID || !__ENV.SEAT_ID) fail('Set EVENT_ID and SEAT_ID on a disposable test server');
 
   console.log(`🎬 Setup: Registering 50 unique users to simulate concurrent booking traffic...`);
 
@@ -52,6 +56,7 @@ export function setup() {
   }
 
   console.log(`✅ Registered ${tokens.length} users successfully. Starting concurrency test...`);
+  if (tokens.length !== 50) fail('Setup failed');
   return { tokens };
 }
 
@@ -67,37 +72,12 @@ export default function (data) {
   }
 
   // We all try to lock the exact same seat!
-  // Coldplay event has seats A1-A8 with IDs starting from 1 (A1 is id 1)
-  const payload = JSON.stringify({
-    eventId: 1,      // Coldplay Event ID
-    seatIds: [1]     // Seat A1
+  const payload = JSON.stringify({eventId:Number(__ENV.EVENT_ID),seatIds:[Number(__ENV.SEAT_ID)]});
+  const res = http.post(BASE_URL+'/api/bookings/lock',payload,{
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+userSession.token},
+    responseCallback:http.expectedStatuses(200,409)
   });
-
-  const params = {
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${userSession.token}`
-    }
-  };
-
-  // Synchronized hit: We make the call immediately to catch race conditions!
-  const res = http.post(`${BASE_URL}/api/bookings/lock`, payload, params);
-
-  // We expect:
-  // - Exactly 1 VU gets HTTP 200 (Success)
-  // - 49 VUs get HTTP 409 (Conflict - Seat is locked)
-  check(res, {
-    'Acquired Lock (200)': (r) => r.status === 200,
-    'Seat Already Locked (409)': (r) => r.status === 409,
-  });
-
-  // Log who got it
-  if (res.status === 200) {
-    console.log(`🏆 VU ${__VU} (User ID ${userSession.id}) SUCCESSFULLY ACQUIRED THE LOCK!`);
-  }
-}
-
-// Teardown phase: runs once at the end
-export function teardown(data) {
-  console.log('🏁 Concurrency test completed. Clean up locks if any.');
+  wins.add(res.status===200?1:0);
+  conflicts.add(res.status===409?1:0);
+  check(res,{'reservation or conflict':r=>r.status===200 || r.status===409});
 }

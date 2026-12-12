@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { useSocket } from '@/context/SocketContext';
+import { useInventory } from '@/context/SocketContext';
+import Script from 'next/script';
 import Link from 'next/link';
-import { 
-  ArrowLeft, Calendar, MapPin, ShieldAlert, Timer, 
-  CheckCircle, XCircle, Ticket, Lock, Zap, ArrowRight, X
+import {
+  ArrowLeft, Calendar, MapPin, ShieldAlert, Timer,
+  CheckCircle, Zap, ArrowRight, X
 } from 'lucide-react';
 
 interface Seat {
@@ -18,7 +19,9 @@ interface Seat {
   price: number;
   status: 'AVAILABLE' | 'BOOKED';
   isLocked: boolean;
-  lockedBy: string | null;
+  mine: boolean;
+  heldUntil: string | null;
+  holdId?: string;
 }
 
 interface EventData {
@@ -28,174 +31,95 @@ interface EventData {
   date: string;
   location: string;
   seats: Seat[];
+  serverTime: string;
 }
 
 export default function EventBookingPage() {
-  const { id } = useParams();
+  const { id } = useParams<{id:string}>();
   const router = useRouter();
-  const { user, getAuthHeaders, logout } = useAuth();
-  const { socket, joinEvent, leaveEvent } = useSocket();
+  const { user, token, loading:authLoading, getAuthHeaders, logout } = useAuth();
+
 
   const [event, setEvent] = useState<EventData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  
+
   // Selection and locking states
   const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
-  const [lockedSeatIds, setLockedSeatIds] = useState<number[]>([]);
-  const [isLocked, setIsLocked] = useState(false);
-  
-  // Checkout states
+
+  const [busy, setBusy] = useState(false);
+  const [party, setParty] = useState(2);
+  const [deadline, setDeadline] = useState(0);
   const [timeLeft, setTimeLeft] = useState(0);
-  const [timerActive, setTimerActive] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
-
-  // Mock Payment Modal state
   const [showMockModal, setShowMockModal] = useState(false);
-  const [mockOrderDetails, setMockOrderDetails] = useState<any>(null);
-
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [mockOrderDetails, setMockOrderDetails] = useState<{amount:number;bookingRef:string;razorpayOrderId:string} | null>(null);
   const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
-
-  const fetchEventDetails = async () => {
+  const request = useRef<symbol | null>(null);
+  const [offline,setOffline] = useState(false);
+  const fetchEventDetails = React.useCallback(async () => {
+    if (authLoading) return;
+    const controller = Symbol();
+    request.current = controller;
     try {
-      const response = await fetch(`${backendUrl}/api/events/${id}`);
-      if (!response.ok) {
-        throw new Error('Event not found');
-      }
-      const data = await response.json();
+      const response = await fetch(backendUrl+'/api/events/'+id, {
+        headers: token ? {Authorization:'Bearer '+token} : {},signal:AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error(response.status === 401 ? 'Please sign in again.' : 'Could not load event.');
+      const data: EventData = await response.json();
+      if (controller !== request.current) return;
+      const own = data.seats.filter(s=>s.mine);
+      const remaining = own[0]?.heldUntil ? Date.parse(own[0].heldUntil)-Date.parse(data.serverTime) : 0;
+      setDeadline(remaining > 0 ? Date.now()+remaining : 0);
+      setTimeLeft(Math.ceil(remaining/1000));
+      const available = new Set(data.seats.filter(s=>!s.isLocked && s.status==='AVAILABLE').map(s=>s.id));
+      setSelectedSeatIds(prev=>own.length ? own.map(s=>s.id) : prev.filter(seat=>available.has(seat)));
       setEvent(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load event data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchEventDetails();
-
-    return () => {
-      handleReleaseLocksDirect();
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [id]);
-
-  useEffect(() => {
-    if (socket) {
-      joinEvent(String(id));
-      return () => {
-        leaveEvent(String(id));
-      };
-    }
-  }, [socket, id]);
-
-  const handleReleaseLocksDirect = async () => {
-    if (lockedSeatIds.length === 0) return;
-    try {
-      await fetch(`${backendUrl}/api/bookings/unlock`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
-        },
-        body: JSON.stringify({ eventId: id, seatIds: lockedSeatIds })
-      });
+      setOffline(false);
     } catch (err) {
-      console.error(err);
+      if (controller !== request.current) return;
+      setOffline(true);
+      setError(err instanceof Error ? err.message : 'Unable to refresh seats.');
+    } finally {
+      if (controller === request.current) setLoading(false);
     }
-  };
+  },[id,token,backendUrl,authLoading]);
+  useInventory(backendUrl,id,fetchEventDetails);
 
-  useEffect(() => {
-    if (!socket) return;
+  useEffect(()=>{
+    const start = window.setTimeout(fetchEventDetails,0);
+    return ()=>{clearTimeout(start);request.current = null;};
+  },[fetchEventDetails]);
 
-    socket.on('seats:locked', ({ seatIds, userId: lockerId }: { seatIds: number[]; userId: number }) => {
-      if (Number(lockerId) === user?.id) return;
-      setEvent(prev => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          seats: prev.seats.map(seat => {
-            if (seatIds.includes(seat.id)) {
-              return { ...seat, isLocked: true, lockedBy: String(lockerId) };
-            }
-            return seat;
-          })
-        };
-      });
-    });
+  useEffect(()=>{
+    if (!event) return;
+    const ends = event.seats.flatMap(s=>s.heldUntil ? [Date.parse(s.heldUntil)] : []);
+    if (!ends.length) return;
+    const timer = window.setTimeout(fetchEventDetails,Math.max(500,Math.min(...ends)-Date.parse(event.serverTime)+150));
+    return ()=>clearTimeout(timer);
+  },[event,fetchEventDetails]);
 
-    socket.on('seats:unlocked', ({ seatIds }: { seatIds: number[] }) => {
-      setEvent(prev => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          seats: prev.seats.map(seat => {
-            if (seatIds.includes(seat.id)) {
-              return { ...seat, isLocked: false, lockedBy: null };
-            }
-            return seat;
-          })
-        };
-      });
-    });
+  useEffect(()=>{
+    if (!deadline) return;
+    const timer = window.setInterval(()=>{
+      const seconds = Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      setTimeLeft(seconds);
+      if (!seconds) {
+        clearInterval(timer);
+        setShowMockModal(false);
+        setError('Your hold expired. Reserve seats again to continue.');
+        void fetchEventDetails();
+      }
+    },500);
+    return ()=>clearInterval(timer);
+  },[deadline,fetchEventDetails]);
 
-    socket.on('seats:booked', ({ seatIds }: { seatIds: number[] }) => {
-      setSelectedSeatIds(prev => prev.filter(sid => !seatIds.includes(sid)));
-      setLockedSeatIds(prev => {
-        const remaining = prev.filter(sid => !seatIds.includes(sid));
-        if (remaining.length === 0) {
-          setTimerActive(false);
-          setIsLocked(false);
-        }
-        return remaining;
-      });
-
-      setEvent(prev => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          seats: prev.seats.map(seat => {
-            if (seatIds.includes(seat.id)) {
-              return { ...seat, status: 'BOOKED', isLocked: false, lockedBy: null };
-            }
-            return seat;
-          })
-        };
-      });
-    });
-
-    return () => {
-      socket.off('seats:locked');
-      socket.off('seats:unlocked');
-      socket.off('seats:booked');
-    };
-  }, [socket, user]);
-
-  useEffect(() => {
-    if (timerActive && timeLeft > 0) {
-      timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) {
-            setIsLocked(false);
-            setLockedSeatIds([]);
-            setSelectedSeatIds([]);
-            setTimerActive(false);
-            setError('Your 5-minute seat reservation expired. Please select seats again.');
-            fetchEventDetails();
-            if (timerRef.current) clearInterval(timerRef.current);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [timerActive, timeLeft]);
+  const own = event?.seats.filter(s=>s.mine) ?? [];
+  const holdId = own[0]?.holdId;
+  const lockedSeatIds = own.map(s=>s.id);
+  const isLocked = !!holdId;
+  const timerActive = isLocked;
 
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -205,82 +129,39 @@ export default function EventBookingPage() {
 
   const toggleSeatSelection = (seat: Seat) => {
     if (isLocked) return;
-    if (seat.status === 'BOOKED' || (seat.isLocked && seat.lockedBy !== String(user?.id))) return;
+    if (seat.status === 'BOOKED' || (seat.isLocked && !seat.mine)) return;
 
-    setSelectedSeatIds(prev => 
+    if (selectedSeatIds.length >= 10 && !selectedSeatIds.includes(seat.id)) {
+      setError('Choose up to ten seats per booking.');
+      return;
+    }
+    setSelectedSeatIds(prev =>
       prev.includes(seat.id) ? prev.filter(id => id !== seat.id) : [...prev, seat.id]
     );
   };
 
-  const handleAcquireLocks = async () => {
-    if (!user) {
-      router.push('/login');
-      return;
-    }
 
-    if (selectedSeatIds.length === 0) return;
+  async function updateHold(release:boolean) {
+    if (!user) return router.push('/login?event='+id);
+    setBusy(true);
     setError('');
-
     try {
-      const response = await fetch(`${backendUrl}/api/bookings/lock`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
-        },
-        body: JSON.stringify({ eventId: id, seatIds: selectedSeatIds })
+      const response = await fetch(backendUrl+'/api/bookings/'+(release?'unlock':'lock'), {
+        method:'POST', headers:{'Content-Type':'application/json',...getAuthHeaders()},
+        body:JSON.stringify({eventId:id,holdId,seatIds:release?lockedSeatIds:selectedSeatIds})
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        if (response.status === 401) {
-          logout();
-          return;
-        }
-        throw new Error(data.error || 'Failed to lock seats');
-      }
-
-      setLockedSeatIds(selectedSeatIds);
-      setIsLocked(true);
-      setTimeLeft(300);
-      setTimerActive(true);
-    } catch (err: any) {
-      setError(err.message || 'Seat lock acquisition failed. The seat might have just been selected by another user.');
-      fetchEventDetails();
+      if (response.status===401) return logout();
+      if (!response.ok) throw new Error((await response.json()).error);
+      if (release) setSelectedSeatIds([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update hold.');
+    } finally {
+      await fetchEventDetails();
+      setBusy(false);
     }
-  };
-
-  const handleReleaseLocks = async () => {
-    if (lockedSeatIds.length === 0) return;
-    setError('');
-
-    try {
-      const response = await fetch(`${backendUrl}/api/bookings/unlock`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
-        },
-        body: JSON.stringify({ eventId: id, seatIds: lockedSeatIds })
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          logout();
-          return;
-        }
-        throw new Error('Failed to unlock seats');
-      }
-
-      setLockedSeatIds([]);
-      setSelectedSeatIds([]);
-      setIsLocked(false);
-      setTimerActive(false);
-      setTimeLeft(0);
-    } catch (err: any) {
-      setError(err.message || 'Failed to release reservation');
-    }
-  };
+  }
+  const handleAcquireLocks = () => updateHold(false);
+  const handleReleaseLocks = () => updateHold(true);
 
   const handleCheckout = async () => {
     setPaymentLoading(true);
@@ -293,7 +174,7 @@ export default function EventBookingPage() {
           'Content-Type': 'application/json',
           ...getAuthHeaders()
         },
-        body: JSON.stringify({ eventId: id, seatIds: lockedSeatIds })
+        body: JSON.stringify({ eventId: id, holdId, seatIds: lockedSeatIds })
       });
 
       const orderData = await response.json();
@@ -326,7 +207,7 @@ export default function EventBookingPage() {
         theme: {
           color: '#0f172a'
         },
-        handler: async function (res: any) {
+        handler: async function (res: {razorpay_order_id:string;razorpay_payment_id:string;razorpay_signature:string}) {
           await verifyPayment(
             res.razorpay_order_id,
             res.razorpay_payment_id,
@@ -340,10 +221,12 @@ export default function EventBookingPage() {
         }
       };
 
-      const rzp = new (window as any).Razorpay(options);
+      const Checkout = (window as Window & {Razorpay?:new (opts:typeof options)=>{open():void}}).Razorpay;
+      if (!Checkout) throw new Error('Payment service is loading. Please retry in a moment.');
+      const rzp = new Checkout(options);
       rzp.open();
-    } catch (err: any) {
-      setError(err.message || 'Checkout failed. The reservation may have expired.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Checkout failed. The reservation may have expired.');
       setPaymentLoading(false);
     }
   };
@@ -374,16 +257,14 @@ export default function EventBookingPage() {
       }
 
       setPaymentSuccess(true);
-      setTimerActive(false);
-      setIsLocked(false);
-      setLockedSeatIds([]);
+      setDeadline(0);
       setSelectedSeatIds([]);
-      
+
       setTimeout(() => {
         router.push('/');
       }, 3000);
-    } catch (err: any) {
-      setError(err.message || 'Verification failed. Contact support.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification failed. Contact support.');
     } finally {
       setPaymentLoading(false);
       setShowMockModal(false);
@@ -428,15 +309,36 @@ export default function EventBookingPage() {
   if (!event) return null;
 
   const selectedSeats = event.seats.filter(s => selectedSeatIds.includes(s.id));
-  const totalPrice = selectedSeats.reduce((sum, s) => sum + s.price, 0);
+  const totalPrice = selectedSeats.reduce((sum, s) => sum + Math.round(s.price*100), 0)/100;
+  const rows = new Map<string,Seat[]>();
+  for (const seat of event.seats) {
+    if (!rows.has(seat.row)) rows.set(seat.row,[]);
+    rows.get(seat.row)!.push(seat);
+  }
+  function suggest() {
+    let best:Seat[] = [];
+    let lowest = Infinity;
+    for (const row of rows.values()) {
+      for (let i=0;i<=row.length-party;i++) {
+        const group = row.slice(i,i+party);
+        if (group.some((s,j)=>s.isLocked || s.status==='BOOKED' || s.number!==group[0].number+j)) continue;
+        const price = group.reduce((sum,s)=>sum+Math.round(s.price*100),0);
+        if (price < lowest) { best=group; lowest=price; }
+      }
+    }
+    setError(best.length ? '' : 'No adjacent seats for this group. Try a smaller group.');
+    setSelectedSeatIds(best.map(s=>s.id));
+  }
+  const closed = Date.parse(event.date) <= Date.parse(event.serverTime);
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col justify-between py-6 px-6 sm:px-12 selection:bg-[#d7f3f6] selection:text-black">
+      {isLocked && <Script src="https://checkout.razorpay.com/v1/checkout.js" />}
       {/* Top Header / Back Navigation */}
       <div className="max-w-[1440px] mx-auto w-full mb-8">
         <div className="flex items-center justify-between pb-6 border-b border-white/[0.08]">
-          <Link 
-            href="/" 
+          <Link
+            href="/"
             className="px-5 py-2 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white text-xs font-medium inline-flex items-center gap-2 group transition-all"
           >
             <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
@@ -505,6 +407,12 @@ export default function EventBookingPage() {
       <div className="max-w-[1440px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 flex-grow">
         {/* Visual Seat Map */}
         <div className="lg:col-span-8 rounded-[40px] border border-white/10 bg-[#0c0c0f]/90 backdrop-blur-xl p-6 sm:p-10 flex flex-col items-center justify-between relative overflow-hidden">
+          {closed ? <p>Sales closed</p> : !isLocked && <div className="flex flex-wrap justify-center items-center gap-3 mb-8 text-sm">
+            <select aria-label="Party size" className="rounded-full p-3 bg-zinc-800" value={party} onChange={e=>setParty(Number(e.target.value))}>
+              {[1,2,3,4,5,6,7,8,9,10].map(n=><option value={n} key={n}>{n} {n===1?'seat':'seats'}</option>)}
+            </select>
+            <button disabled={busy || offline} onClick={suggest} className="px-5 py-3 rounded-full text-black bg-[#d7f3f6] font-semibold">Find lowest-priced seats together</button>
+          </div>}
           {/* Stage Arc Area */}
           <div className="w-full max-w-lg text-center pt-2 pb-6 relative mb-14">
             <div className="stage-arc w-full h-14 flex items-center justify-center">
@@ -515,21 +423,20 @@ export default function EventBookingPage() {
           </div>
 
           {/* Seat Grid Layout */}
-          <div className="space-y-3 sm:space-y-4 w-full flex flex-col items-center overflow-x-auto touch-scroll pb-6">
-            {Array.from(new Set(event.seats.map(s => s.row))).sort().map((rowName) => {
-              const rowSeats = event.seats.filter(s => s.row === rowName).sort((a,b) => a.number - b.number);
+          <div className="space-y-3 sm:space-y-4 w-full flex flex-col items-center-safe overflow-x-auto touch-scroll pb-6">
+            {Array.from(rows).map(([rowName,rowSeats]) => {
               return (
                 <div key={rowName} className="flex items-center gap-2 sm:gap-4 shrink-0">
                   <span className="w-5 sm:w-6 text-[10px] sm:text-xs font-bold text-white/40 text-center uppercase tracking-wider">{rowName}</span>
-                  
+
                   <div className="flex gap-1.5 sm:gap-2.5">
                     {rowSeats.map((seat) => {
                       const isSelected = selectedSeatIds.includes(seat.id);
-                      const isOtherLocked = seat.isLocked && seat.lockedBy !== String(user?.id);
+                      const isOtherLocked = seat.isLocked && !seat.mine;
                       const isBooked = seat.status === 'BOOKED';
-                      
+
                       let seatColorClass = 'bg-[#141418] hover:bg-[#202026] text-white/70 border border-white/10 hover:border-[#d7f3f6]/50 hover:text-white';
-                      
+
                       if (isBooked) {
                         seatColorClass = 'bg-white/[0.02] border border-white/5 text-white/20 cursor-not-allowed';
                       } else if (isOtherLocked) {
@@ -541,7 +448,9 @@ export default function EventBookingPage() {
                       return (
                         <button
                           key={seat.id}
-                          disabled={isBooked || isOtherLocked || isLocked}
+                          aria-pressed={isSelected}
+                          aria-label={seat.row+seat.number+' '+seat.category+' ₹'+seat.price}
+                          disabled={busy || closed || offline || isBooked || isOtherLocked || isLocked}
                           onClick={() => toggleSeatSelection(seat)}
                           className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center cursor-pointer ${seatColorClass}`}
                           title={`${seat.category} Row ${seat.row} Seat ${seat.number} - ₹${seat.price}`}
@@ -558,7 +467,7 @@ export default function EventBookingPage() {
 
           <div className="mt-8 text-center text-xs text-white/40 font-light flex items-center gap-2">
             <Zap className="h-3.5 w-3.5 text-[#3fe5a4]" />
-            <span>Select your seats and click Reserve. Seats are held atomically for 5 minutes during checkout.</span>
+            <span>Select up to ten seats. Reserve them for five minutes while you pay.</span>
           </div>
         </div>
 
@@ -571,7 +480,7 @@ export default function EventBookingPage() {
                 Direct
               </span>
             </div>
-            
+
             {/* Timer Overlay with RealTicket styling */}
             {timerActive && (
               <div className="mt-5 p-4 rounded-2xl bg-[#fed0ab]/10 border border-[#fed0ab]/30 text-[#fed0ab] flex items-center justify-between">
@@ -597,7 +506,7 @@ export default function EventBookingPage() {
                   <p className="text-[11px] font-bold text-white/50 uppercase tracking-widest">
                     Selected Seats ({selectedSeats.length})
                   </p>
-                  
+
                   <div className="max-h-44 overflow-y-auto space-y-2 pr-1 touch-scroll">
                     {selectedSeats.map(s => (
                       <div key={s.id} className="flex justify-between items-center bg-white/[0.03] p-3 rounded-2xl border border-white/5 text-sm">
@@ -622,7 +531,7 @@ export default function EventBookingPage() {
           <div className="pt-2 space-y-3">
             {!isLocked ? (
               <button
-                disabled={selectedSeatIds.length === 0}
+                disabled={busy || offline || closed || selectedSeatIds.length === 0}
                 onClick={handleAcquireLocks}
                 className="w-full py-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#d7f3f6] transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_25px_rgba(255,255,255,0.2)]"
               >
@@ -632,7 +541,7 @@ export default function EventBookingPage() {
             ) : (
               <div className="space-y-3">
                 <button
-                  disabled={paymentLoading || paymentSuccess}
+                  disabled={busy || paymentLoading || paymentSuccess || timeLeft <= 0 || offline}
                   onClick={handleCheckout}
                   className="w-full py-4 rounded-full bg-gradient-to-r from-[#3fe5a4] via-[#68c6f5] to-[#b0ade9] hover:opacity-95 text-black font-extrabold text-xs uppercase tracking-wider transition-all shadow-[0_0_30px_rgba(63,229,164,0.35)] active:scale-98 cursor-pointer flex items-center justify-center"
                 >
@@ -643,7 +552,7 @@ export default function EventBookingPage() {
                   )}
                 </button>
                 <button
-                  disabled={paymentLoading || paymentSuccess}
+                  disabled={busy || paymentLoading || paymentSuccess || timeLeft <= 0 || offline}
                   onClick={handleReleaseLocks}
                   className="w-full py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white text-xs uppercase tracking-wider font-semibold cursor-pointer transition-all"
                 >
@@ -667,6 +576,7 @@ export default function EventBookingPage() {
             <div className="flex-1 max-w-[210px]">
               {!isLocked ? (
                 <button
+                  disabled={busy || closed || offline}
                   onClick={handleAcquireLocks}
                   className="w-full py-3 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all flex items-center justify-center gap-1.5 shadow-lg cursor-pointer"
                 >
@@ -675,7 +585,7 @@ export default function EventBookingPage() {
                 </button>
               ) : (
                 <button
-                  disabled={paymentLoading || paymentSuccess}
+                  disabled={busy || paymentLoading || paymentSuccess || timeLeft <= 0 || offline}
                   onClick={handleCheckout}
                   className="w-full py-3 rounded-full bg-gradient-to-r from-[#3fe5a4] to-[#68c6f5] text-black font-extrabold text-xs uppercase tracking-wider transition-all flex items-center justify-center cursor-pointer shadow-lg"
                 >
@@ -724,6 +634,7 @@ export default function EventBookingPage() {
 
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
+                disabled={paymentLoading || !timeLeft}
                 onClick={handleMockPaymentSuccess}
                 className="py-3 px-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all cursor-pointer"
               >
@@ -736,7 +647,7 @@ export default function EventBookingPage() {
                 Cancel
               </button>
             </div>
-            
+
             <p className="text-[10px] text-white/40 leading-relaxed font-light">
               *Verifying this payment tests atomic database commits, ticket generation, and QR code creation locally.
             </p>
@@ -755,10 +666,10 @@ export default function EventBookingPage() {
             <div>
               <h3 className="text-2xl font-black text-white">Booking Confirmed!</h3>
               <p className="text-xs text-white/60 mt-2 font-light leading-relaxed">
-                Your payment was received successfully. Your cryptographic entry passes are ready.
+                Your group ticket is ready in My Tickets.
               </p>
             </div>
-            
+
             <p className="text-xs text-[#d7f3f6] animate-pulse font-medium">
               Redirecting you to ticket passes...
             </p>

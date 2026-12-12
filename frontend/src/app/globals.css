@@ -194,3 +194,16 @@ html.lenis, html.lenis body {
   .realticket-card-3 { top: 6.5rem !important; }
   .realticket-card-4 { top: 7.5rem !important; }
 }
+
+:focus-visible {
+  outline: 2px solid var(--color-aqua);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

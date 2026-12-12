@@ -67,10 +67,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const router = useRouter();
 
   useEffect(() => {
-    // Read from localStorage on mount
+    const hydrate = () => {
     const savedToken = localStorage.getItem('tf_token');
     const savedUser = localStorage.getItem('tf_user');
 
+    setToken(null);
+    setUser(null);
     if (savedToken && savedUser) {
       if (isTokenExpired(savedToken)) {
         localStorage.removeItem('tf_token');
@@ -87,6 +89,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
     }
     setLoading(false);
+    };
+    const initial = window.setTimeout(hydrate, 0);
+    window.addEventListener("storage", hydrate);
+    return () => { clearTimeout(initial); window.removeEventListener("storage", hydrate); };
   }, []);
 
   const login = async (email: string, password: string) => {
@@ -106,13 +112,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     localStorage.setItem('tf_user', JSON.stringify(data.user));
     setToken(data.token);
     setUser(data.user);
-    
-    // Redirect based on role
-    if (data.user.role === 'ORGANIZER') {
-      router.push('/dashboard');
-    } else {
-      router.push('/');
-    }
+
+
   };
 
   const signup = async (name: string, email: string, password: string, role: string) => {
@@ -133,11 +134,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setToken(data.token);
     setUser(data.user);
 
-    if (data.user.role === 'ORGANIZER') {
-      router.push('/dashboard');
-    } else {
-      router.push('/');
-    }
   };
 
   const loginWithData = (jwtToken: string, userData: User) => {
@@ -145,11 +141,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     localStorage.setItem('tf_user', JSON.stringify(userData));
     setToken(jwtToken);
     setUser(userData);
-    if (userData.role === 'ORGANIZER') {
-      router.push('/dashboard');
-    } else {
-      router.push('/');
-    }
   };
 
   const logout = () => {

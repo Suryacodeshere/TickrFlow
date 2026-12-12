@@ -30,11 +30,14 @@ model User {
   password  String
   name      String
   role      Role      @default(ATTENDEE)
+  events    Event[]
   bookings  Booking[]
   createdAt DateTime  @default(now())
 }
 
 model Event {
+  organizerId Int?
+  organizer   User?     @relation(fields: [organizerId], references: [id], onDelete: Restrict)
   id          Int       @id @default(autoincrement())
   title       String
   description String
@@ -45,43 +48,56 @@ model Event {
   bookings    Booking[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@index([organizerId, date])
+  @@index([date])
 }
 
 model Seat {
+  heldBy    Int?
+  holdId    String?
+  heldUntil DateTime?
   id        Int           @id @default(autoincrement())
   row       String
   number    Int
-  category  String        // e.g. "VIP", "Balcony", "General"
-  price     Float
+  category  String // e.g. "VIP", "Balcony", "General"
+  price     Decimal       @db.Decimal(12, 2)
   status    SeatStatus    @default(AVAILABLE)
   eventId   Int
-  event     Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event     Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
   bookings  BookingSeat[]
-  
+
   @@unique([eventId, row, number])
+  @@index([eventId, status])
+  @@index([heldBy, heldUntil])
 }
 
 model Booking {
+  holdId      String?       @unique
+  checkedInAt DateTime?
   id          Int           @id @default(autoincrement())
   bookingRef  String        @unique
   userId      Int
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   eventId     Int
-  event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  totalAmount Float
+  event       Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  totalAmount Decimal       @db.Decimal(12, 2)
   status      BookingStatus @default(PENDING)
-  qrCode      String?       // Base64 QR code image string
+  qrCode      String? // Base64 QR code image string
   seats       BookingSeat[]
   payment     Payment?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
+
+  @@index([userId, id])
+  @@index([eventId, status])
 }
 
 model BookingSeat {
   bookingId Int
-  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   seatId    Int
-  seat      Seat    @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  seat      Seat    @relation(fields: [seatId], references: [id], onDelete: Restrict)
 
   @@id([bookingId, seatId])
 }
@@ -89,11 +105,11 @@ model BookingSeat {
 model Payment {
   id                Int      @id @default(autoincrement())
   bookingId         Int      @unique
-  booking           Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking           Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   razorpayOrderId   String   @unique
-  razorpayPaymentId String?
+  razorpayPaymentId String?  @unique
   razorpaySignature String?
-  amount            Float
-  status            String   // "PENDING", "SUCCESS", "FAILED"
+  amount            Decimal  @db.Decimal(12, 2)
+  status            String // "PENDING", "SUCCESS", "FAILED"
   createdAt         DateTime @default(now())
 }

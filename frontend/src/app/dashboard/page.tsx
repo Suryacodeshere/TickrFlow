@@ -3,10 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
+import Admission from '@/components/Admission';
 import Link from 'next/link';
-import { 
-  Ticket, Plus, Calendar, MapPin, DollarSign, Users, Award, 
-  ChevronRight, ArrowLeft, BarChart2, ShieldCheck, X, Activity, ArrowUpRight
+import {
+  Ticket, Plus, Calendar, MapPin, IndianRupee, Users,
+  ChevronRight, BarChart2, X, ArrowUpRight
 } from 'lucide-react';
 
 interface Event {
@@ -16,17 +17,17 @@ interface Event {
   date: string;
   location: string;
   totalSeats: number;
-  seats?: Array<{ status: string; price: number }>;
+  booked:number; revenue:number; admitted:number;
 }
 
 export default function DashboardPage() {
-  const { user, loading, getAuthHeaders, logout } = useAuth();
+  const { user, loading, token, getAuthHeaders, logout } = useAuth();
   const router = useRouter();
-  
+
   const [events, setEvents] = useState<Event[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [error, setError] = useState('');
-  
+
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -34,11 +35,11 @@ export default function DashboardPage() {
   const [location, setLocation] = useState('');
   const [rows, setRows] = useState('A,B,C,D');
   const [seatsPerRow, setSeatsPerRow] = useState('8');
-  
+
   const [cat1Name, setCat1Name] = useState('VIP');
   const [cat1Rows, setCat1Rows] = useState('A,B');
   const [cat1Price, setCat1Price] = useState('1500');
-  
+
   const [cat2Name, setCat2Name] = useState('General');
   const [cat2Rows, setCat2Rows] = useState('C,D');
   const [cat2Price, setCat2Price] = useState('800');
@@ -56,44 +57,28 @@ export default function DashboardPage() {
     }
   }, [user, loading, router]);
 
-  const fetchOrganizerData = async () => {
+
+  const fetchOrganizerData = React.useCallback(async () => {
+    if (!token || user?.role !== 'ORGANIZER') return;
     try {
-      const response = await fetch(`${backendUrl}/api/events`);
-      if (response.ok) {
-        const eventsData = await response.json();
-        
-        const enrichedEvents = await Promise.all(
-          eventsData.map(async (ev: Event) => {
-            try {
-              const res = await fetch(`${backendUrl}/api/events/${ev.id}`);
-              if (res.ok) {
-                const detailed = await res.json();
-                return {
-                  ...ev,
-                  seats: detailed.seats
-                };
-              }
-            } catch (err) {
-              console.error(err);
-            }
-            return ev;
-          })
-        );
-        setEvents(enrichedEvents);
-      }
-    } catch (err) {
-      console.error('Failed to fetch events:', err);
-      setError('Could not connect to backend server');
+      const response = await fetch(backendUrl+'/api/events/dashboard',{headers:{Authorization:'Bearer '+token}});
+      if (response.status === 401) { localStorage.removeItem('tf_token'); localStorage.removeItem('tf_user'); return window.location.replace('/login'); }
+      if (!response.ok) throw new Error();
+      setEvents(await response.json());
+    } catch {
+      setError('Could not refresh sales. Please try again.');
     } finally {
       setLoadingEvents(false);
     }
-  };
+  },[backendUrl,token,user?.role]);
 
   useEffect(() => {
-    if (user && user.role === 'ORGANIZER') {
-      fetchOrganizerData();
-    }
-  }, [user]);
+    const refresh = () => { if (!document.hidden) void fetchOrganizerData(); };
+    const start = window.setTimeout(refresh,0);
+    const timer = window.setInterval(refresh,30000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{clearTimeout(start);clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  }, [fetchOrganizerData]);
 
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +94,11 @@ export default function DashboardPage() {
       return;
     }
 
+    if (cat1Name.trim() === cat2Name.trim()) {
+      setError('Choose different names for each tier.');
+      setSubmitting(false);
+      return;
+    }
     const seatCategories = {
       [cat1Name]: {
         rows: cat1Rows.split(',').map(r => r.trim().toUpperCase()).filter(Boolean),
@@ -130,7 +120,7 @@ export default function DashboardPage() {
         body: JSON.stringify({
           title,
           description,
-          date,
+          date:new Date(date).toISOString(),
           location,
           rows: parsedRows,
           seatsPerRow: parsedSeatsPerRow,
@@ -152,10 +142,10 @@ export default function DashboardPage() {
       setDescription('');
       setDate('');
       setLocation('');
-      
+
       fetchOrganizerData();
-    } catch (err: any) {
-      setError(err.message || 'Failed to create event');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create event');
     } finally {
       setSubmitting(false);
     }
@@ -174,14 +164,9 @@ export default function DashboardPage() {
   let totalCapacity = 0;
 
   events.forEach(ev => {
-    if (ev.seats) {
-      const bookedSeats = ev.seats.filter(s => s.status === 'BOOKED');
-      totalTicketsSold += bookedSeats.length;
-      totalRevenue += bookedSeats.reduce((sum, s) => sum + s.price, 0);
-      totalCapacity += ev.seats.length;
-    } else {
-      totalCapacity += ev.totalSeats;
-    }
+    totalTicketsSold += ev.booked;
+    totalRevenue += ev.revenue;
+    totalCapacity += ev.totalSeats;
   });
 
   const overallOccupancy = totalCapacity > 0 ? Math.round((totalTicketsSold / totalCapacity) * 100) : 0;
@@ -199,10 +184,10 @@ export default function DashboardPage() {
               Organizer Suite
             </span>
           </Link>
-          
+
           <div className="flex items-center gap-4">
-            <Link 
-              href="/" 
+            <Link
+              href="/"
               className="px-5 py-2 rounded-full border border-white/20 hover:bg-white/10 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
             >
               <span>Public Portal</span>
@@ -224,16 +209,16 @@ export default function DashboardPage() {
               Organizer <span className="text-gradient-peach-lilac font-bold">Dashboard</span>
             </h1>
             <p className="text-xs sm:text-sm text-white/50 mt-2 font-light">
-              Manage inventory grids, monitor real-time lock state, and oversee direct primary ticketing settlements.
+              Track ticket sales and check in guests. Sales refresh every 30 seconds.
             </p>
           </div>
-          
-          <button 
+
+          <button
             onClick={() => setShowCreateModal(true)}
             className="px-8 py-3.5 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-[0_0_20px_rgba(255,255,255,0.2)]"
           >
             <Plus className="h-4 w-4" />
-            <span>Create Event Matrix</span>
+            <span>Create event</span>
           </button>
         </div>
 
@@ -248,15 +233,15 @@ export default function DashboardPage() {
           <div className="realticket-card-1 rounded-[36px] p-7 transition-all">
             <div className="flex justify-between items-start text-white/60">
               <span className="text-[11px] font-bold uppercase tracking-widest text-[#fed0ab]">Total Revenue</span>
-              <DollarSign className="h-4 w-4 text-[#fed0ab]" />
+              <IndianRupee className="h-4 w-4 text-[#fed0ab]" />
             </div>
             <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">₹{totalRevenue.toLocaleString()}</p>
-            <p className="text-[11px] text-white/40 mt-1">Direct primary sales settlement</p>
+            <p className="text-[11px] text-white/40 mt-1">Gross ticket sales</p>
           </div>
 
           <div className="realticket-card-2 rounded-[36px] p-7 transition-all">
             <div className="flex justify-between items-start text-white/60">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#b0ade9]">Seats Reserved</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#b0ade9]">Tickets sold</span>
               <Ticket className="h-4 w-4 text-[#b0ade9]" />
             </div>
             <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">{totalTicketsSold}</p>
@@ -274,13 +259,13 @@ export default function DashboardPage() {
 
           <div className="realticket-card-4 rounded-[36px] p-7 transition-all">
             <div className="flex justify-between items-start text-white/60">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#68c6f5]">Avg Occupancy</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#68c6f5]">Overall occupancy</span>
               <BarChart2 className="h-4 w-4 text-[#68c6f5]" />
             </div>
             <p className="text-3xl sm:text-4xl font-light text-white mt-4 tracking-tight">{overallOccupancy}%</p>
             <div className="w-full bg-white/10 rounded-full h-1.5 mt-3 overflow-hidden">
-              <div 
-                className="bg-gradient-to-r from-[#68c6f5] to-[#3fe5a4] h-1.5 rounded-full" 
+              <div
+                className="bg-gradient-to-r from-[#68c6f5] to-[#3fe5a4] h-1.5 rounded-full"
                 style={{ width: `${overallOccupancy}%` }}
               ></div>
             </div>
@@ -290,10 +275,10 @@ export default function DashboardPage() {
         {/* Managed Events List */}
         <section className="space-y-6">
           <div className="flex items-center justify-between pb-3">
-            <h2 className="text-2xl font-bold text-white tracking-tight">Active Event Inventories</h2>
-            <span className="text-xs text-white/40">{events.length} Active Events</span>
+            <h2 className="text-2xl font-bold text-white tracking-tight">Your events</h2>
+            <span className="text-xs text-white/40">{events.length} Events</span>
           </div>
-          
+
           {loadingEvents ? (
             <div className="space-y-4">
               {[1, 2].map(n => (
@@ -304,8 +289,8 @@ export default function DashboardPage() {
             <div className="text-center py-16 rounded-[36px] border border-white/10 bg-white/[0.02]">
               <Ticket className="h-10 w-10 text-white/30 mx-auto mb-3" />
               <p className="text-white/50 text-sm">No events generated yet.</p>
-              <button 
-                onClick={() => setShowCreateModal(true)} 
+              <button
+                onClick={() => setShowCreateModal(true)}
                 className="text-[#d7f3f6] hover:underline text-xs mt-2 inline-block cursor-pointer font-semibold"
               >
                 + Create your first event layout
@@ -314,17 +299,15 @@ export default function DashboardPage() {
           ) : (
             <div className="space-y-4">
               {events.map((event) => {
-                const booked = event.seats ? event.seats.filter(s => s.status === 'BOOKED').length : 0;
-                const total = event.seats ? event.seats.length : event.totalSeats;
-                const percent = total > 0 ? Math.round((booked / total) * 100) : 0;
-                const revenue = event.seats ? event.seats.filter(s => s.status === 'BOOKED').reduce((sum, s) => sum + s.price, 0) : 0;
+                const {booked,revenue,totalSeats:total} = event;
+                const percent = total > 0 ? Math.round(booked / total * 100) : 0;
 
                 return (
-                  <div 
-                    key={event.id} 
+                  <div
+                    key={event.id}
                     className="rounded-[36px] border border-white/10 bg-[#0c0c0f] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 transition-all hover:border-[#d7f3f6]/40 shadow-xl"
                   >
-                    <div className="space-y-2">
+                    <div className="space-y-2 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-[#3fe5a4]"></span>
                         <h3 className="text-xl font-bold text-white">{event.title}</h3>
@@ -340,6 +323,9 @@ export default function DashboardPage() {
                           {event.location}
                         </span>
                       </div>
+                      <details className="mt-4"><summary className="cursor-pointer text-[#d7f3f6] text-sm">Check in tickets · {event.admitted} groups admitted</summary>
+                        <Admission eventId={event.id} refresh={fetchOrganizerData}/>
+                      </details>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-8 text-sm">
@@ -351,8 +337,8 @@ export default function DashboardPage() {
                         <p className="text-[10px] text-white/40 uppercase tracking-widest font-bold">Revenue</p>
                         <p className="font-semibold text-[#3fe5a4] mt-0.5">₹{revenue.toLocaleString()}</p>
                       </div>
-                      
-                      <Link 
+
+                      <Link
                         href={`/events/${event.id}`}
                         className="px-5 py-2.5 rounded-full bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all flex items-center gap-1.5"
                       >
@@ -372,7 +358,7 @@ export default function DashboardPage() {
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/90 backdrop-blur-2xl overflow-y-auto">
           <div className="w-full max-w-xl rounded-[40px] bg-[#101015] border border-white/20 p-8 md:p-10 relative my-8 shadow-2xl">
-            <button 
+            <button
               onClick={() => setShowCreateModal(false)}
               className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer"
             >
@@ -385,6 +371,7 @@ export default function DashboardPage() {
             <h3 className="text-2xl font-light text-white mt-2 mb-6">Create Custom Event Layout</h3>
 
             <form onSubmit={handleCreateEvent} className="space-y-4 text-xs">
+              {error && <p role="alert" className="text-red-300">{error}</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">Event Title</label>
@@ -460,7 +447,7 @@ export default function DashboardPage() {
 
               <div className="space-y-3 pt-3 border-t border-white/[0.08]">
                 <span className="text-[10px] font-bold uppercase text-[#fed0ab] tracking-widest">Pricing Tiers</span>
-                
+
                 <div className="grid grid-cols-3 gap-3 items-end">
                   <div className="space-y-1">
                     <label className="text-[10px] font-semibold text-white/40 uppercase">Tier 1 Name</label>

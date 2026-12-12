@@ -6,15 +6,10 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Start seeding database...');
 
-  // 1. Clean existing data
-  await prisma.payment.deleteMany({});
-  await prisma.bookingSeat.deleteMany({});
-  await prisma.booking.deleteMany({});
-  await prisma.seat.deleteMany({});
-  await prisma.event.deleteMany({});
-  await prisma.user.deleteMany({});
-
-  console.log('🧹 Cleaned existing database tables.');
+  if (process.env.NODE_ENV === 'production' || !['localhost','127.0.0.1'].includes(new URL(process.env.DATABASE_URL).hostname)
+      || await prisma.user.count() || await prisma.event.count()) {
+    throw new Error('Demo seeding requires an empty local development database');
+  }
 
   // 2. Create Users
   const hashedPassword = await bcrypt.hash('password123', 10);
@@ -47,6 +42,7 @@ async function main() {
 
   const event1 = await prisma.event.create({
     data: {
+      organizerId: organizer.id,
       title: 'Coldplay Live: Music of the Spheres',
       description: 'Experience Coldplay live in Mumbai. An evening filled with lights, color, and stellar performances.',
       date: coldplayDate,
@@ -93,6 +89,7 @@ async function main() {
 
   const event2 = await prisma.event.create({
     data: {
+      organizerId: organizer.id,
       title: 'Boiler Room: Techno Syndicate',
       description: 'An underground warehouse techno session featuring international underground producers and DJs.',
       date: technoDate,
@@ -136,6 +133,7 @@ async function main() {
 
   const event3 = await prisma.event.create({
     data: {
+      organizerId: organizer.id,
       title: 'Dua Lipa: Radical Optimism Tour',
       description: 'Global pop phenomenon Dua Lipa brings her electrifying arena tour with full stage production and live band.',
       date: duaDate,
@@ -167,6 +165,7 @@ async function main() {
 
   const event4 = await prisma.event.create({
     data: {
+      organizerId: organizer.id,
       title: 'Arijit Singh: Symphony of Souls Live',
       description: 'A mesmerizing 3-hour orchestral concert featuring Arijit Singh accompanied by a 40-piece grand orchestra.',
       date: arijitDate,
@@ -199,6 +198,7 @@ async function main() {
 
   const event5 = await prisma.event.create({
     data: {
+      organizerId: organizer.id,
       title: 'Sunburn Electronic Arena: Goa',
       description: "Asia's largest dance music festival featuring world top DJs, cutting-edge visual laser stages, and seaside vibes.",
       date: sunburnDate,
