@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.BUILD_CONTAINER === '1' ? {output:'standalone' as const} : {}),
   poweredByHeader: false,
   turbopack: { root: process.cwd() },
   async headers() {

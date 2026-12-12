@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useInventory } from '@/context/SocketContext';
 import Script from 'next/script';
+import Stadium, {cheapestGroup} from '@/components/Stadium';
 import Link from 'next/link';
 import {
   ArrowLeft, Calendar, MapPin, ShieldAlert, Timer,
@@ -310,29 +311,15 @@ export default function EventBookingPage() {
 
   const selectedSeats = event.seats.filter(s => selectedSeatIds.includes(s.id));
   const totalPrice = selectedSeats.reduce((sum, s) => sum + Math.round(s.price*100), 0)/100;
-  const rows = new Map<string,Seat[]>();
-  for (const seat of event.seats) {
-    if (!rows.has(seat.row)) rows.set(seat.row,[]);
-    rows.get(seat.row)!.push(seat);
-  }
   function suggest() {
-    let best:Seat[] = [];
-    let lowest = Infinity;
-    for (const row of rows.values()) {
-      for (let i=0;i<=row.length-party;i++) {
-        const group = row.slice(i,i+party);
-        if (group.some((s,j)=>s.isLocked || s.status==='BOOKED' || s.number!==group[0].number+j)) continue;
-        const price = group.reduce((sum,s)=>sum+Math.round(s.price*100),0);
-        if (price < lowest) { best=group; lowest=price; }
-      }
-    }
+    const best=cheapestGroup(event!.seats,party);
     setError(best.length ? '' : 'No adjacent seats for this group. Try a smaller group.');
-    setSelectedSeatIds(best.map(s=>s.id));
+    setSelectedSeatIds(best);
   }
   const closed = Date.parse(event.date) <= Date.parse(event.serverTime);
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col justify-between py-6 px-6 sm:px-12 selection:bg-[#d7f3f6] selection:text-black">
+    <div className="min-h-screen bg-black text-white flex flex-col justify-between pt-6 pb-32 lg:pb-6 px-3 sm:px-12 selection:bg-[#d7f3f6] selection:text-black">
       {isLocked && <Script src="https://checkout.razorpay.com/v1/checkout.js" />}
       {/* Top Header / Back Navigation */}
       <div className="max-w-[1440px] mx-auto w-full mb-8">
@@ -363,7 +350,7 @@ export default function EventBookingPage() {
         <div className="mt-8 flex flex-col lg:flex-row items-start lg:items-end justify-between gap-6">
           <div>
             <div className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#d7f3f6] mb-2">
-              Interactive 2D Seat Matrix
+              Venue seating
             </div>
             <h1 className="text-3xl sm:text-5xl font-light tracking-tight text-white">
               {event.title}
@@ -381,7 +368,7 @@ export default function EventBookingPage() {
             </div>
           </div>
 
-          {/* Seat Status Legend - RealTicket Aesthetic */}
+          {/* Seat status legend */}
           <div className="flex flex-wrap gap-4 text-xs font-medium bg-white/[0.03] border border-white/10 px-5 py-3 rounded-full backdrop-blur-md">
             <div className="flex items-center gap-2">
               <span className="w-3.5 h-3.5 bg-[#141418] border border-white/20 rounded-md"></span>
@@ -406,64 +393,14 @@ export default function EventBookingPage() {
       {/* Main Seat Grid Container */}
       <div className="max-w-[1440px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 flex-grow">
         {/* Visual Seat Map */}
-        <div className="lg:col-span-8 rounded-[40px] border border-white/10 bg-[#0c0c0f]/90 backdrop-blur-xl p-6 sm:p-10 flex flex-col items-center justify-between relative overflow-hidden">
+        <div className="min-w-0 lg:col-span-8 rounded-[32px] border border-white/10 bg-[#0c0c0f]/90 backdrop-blur-xl p-3 sm:p-7 flex flex-col items-center justify-between relative overflow-hidden">
           {closed ? <p>Sales closed</p> : !isLocked && <div className="flex flex-wrap justify-center items-center gap-3 mb-8 text-sm">
             <select aria-label="Party size" className="rounded-full p-3 bg-zinc-800" value={party} onChange={e=>setParty(Number(e.target.value))}>
               {[1,2,3,4,5,6,7,8,9,10].map(n=><option value={n} key={n}>{n} {n===1?'seat':'seats'}</option>)}
             </select>
             <button disabled={busy || offline} onClick={suggest} className="px-5 py-3 rounded-full text-black bg-[#d7f3f6] font-semibold">Find lowest-priced seats together</button>
           </div>}
-          {/* Stage Arc Area */}
-          <div className="w-full max-w-lg text-center pt-2 pb-6 relative mb-14">
-            <div className="stage-arc w-full h-14 flex items-center justify-center">
-              <span className="text-xs uppercase font-extrabold tracking-[0.3em] text-[#d7f3f6]/90 pt-1">
-                STAGE
-              </span>
-            </div>
-          </div>
-
-          {/* Seat Grid Layout */}
-          <div className="space-y-3 sm:space-y-4 w-full flex flex-col items-center-safe overflow-x-auto touch-scroll pb-6">
-            {Array.from(rows).map(([rowName,rowSeats]) => {
-              return (
-                <div key={rowName} className="flex items-center gap-2 sm:gap-4 shrink-0">
-                  <span className="w-5 sm:w-6 text-[10px] sm:text-xs font-bold text-white/40 text-center uppercase tracking-wider">{rowName}</span>
-
-                  <div className="flex gap-1.5 sm:gap-2.5">
-                    {rowSeats.map((seat) => {
-                      const isSelected = selectedSeatIds.includes(seat.id);
-                      const isOtherLocked = seat.isLocked && !seat.mine;
-                      const isBooked = seat.status === 'BOOKED';
-
-                      let seatColorClass = 'bg-[#141418] hover:bg-[#202026] text-white/70 border border-white/10 hover:border-[#d7f3f6]/50 hover:text-white';
-
-                      if (isBooked) {
-                        seatColorClass = 'bg-white/[0.02] border border-white/5 text-white/20 cursor-not-allowed';
-                      } else if (isOtherLocked) {
-                        seatColorClass = 'bg-[#fed0ab] text-black font-extrabold seat-locked-anim cursor-not-allowed border border-transparent shadow-[0_0_15px_rgba(254,208,171,0.4)]';
-                      } else if (isSelected) {
-                        seatColorClass = 'bg-gradient-to-r from-[#d7f3f6] to-[#b0ade9] text-black font-extrabold border-transparent shadow-[0_0_20px_rgba(215,243,246,0.6)] scale-105';
-                      }
-
-                      return (
-                        <button
-                          key={seat.id}
-                          aria-pressed={isSelected}
-                          aria-label={seat.row+seat.number+' '+seat.category+' ₹'+seat.price}
-                          disabled={busy || closed || offline || isBooked || isOtherLocked || isLocked}
-                          onClick={() => toggleSeatSelection(seat)}
-                          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center cursor-pointer ${seatColorClass}`}
-                          title={`${seat.category} Row ${seat.row} Seat ${seat.number} - ₹${seat.price}`}
-                        >
-                          {isBooked ? 'x' : seat.number}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <Stadium seats={event.seats} selected={selectedSeatIds} disabled={busy || closed || offline || isLocked} onPick={toggleSeatSelection}/>
 
           <div className="mt-8 text-center text-xs text-white/40 font-light flex items-center gap-2">
             <Zap className="h-3.5 w-3.5 text-[#3fe5a4]" />

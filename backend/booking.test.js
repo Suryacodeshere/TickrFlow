@@ -32,6 +32,13 @@ test('reservation, checkout and entry on isolated Postgres', {skip:!enabled,time
     if (status) assert.equal(response.status,status,JSON.stringify(result));
     return status ? result : response.status;
   }
+  await t.test('OpenAPI paths and race isolation without Redis',async ()=>{
+    const spec=await (await fetch(new URL('/openapi.json',base))).json();
+    assert.ok(spec.paths['/api/bookings/lock'].post.security.length);
+    assert.equal((await fetch(new URL('/docs/',base))).status,200);
+    await api('demo/race',{id:1},{count:1000},400);
+    await api('demo/race',{id:1},{count:10},503);
+  });
   const account = role => db.user.create({data:{name:'Test',email:randomUUID()+'@example.org',role,password:'disabled'}});
   const [owner,other,a,b] = await Promise.all(['ORGANIZER','ORGANIZER','ATTENDEE','ATTENDEE'].map(account));
   const event = await api('events',owner,{title:'Integration',date:new Date(Date.now()+86400000),
@@ -64,7 +71,10 @@ test('reservation, checkout and entry on isolated Postgres', {skip:!enabled,time
     await post('verify',loser,verify,404);
     await Promise.all([1,2].map(()=>post('verify',winner,verify)));
     await post('lock',loser,data,409);
-    assert.equal((await api('events/dashboard',owner))[0].booked,1);
+    const report=(await api('events/dashboard',owner))[0];
+    assert.equal(report.booked,1);
+    assert.equal(report.daily[0].revenue,99.95);
+    assert.equal(report.tiers[0].sold,1);
     assert.match((await api('bookings/my-bookings',winner))[0].qrCode,/^data:image/);
   });
   await t.test('signed raw webhook replay is idempotent and altered bytes fail',async ()=>{
@@ -101,9 +111,20 @@ test('reservation, checkout and entry on isolated Postgres', {skip:!enabled,time
     for (let batch=0;batch<5;batch++) {
       participants.push(...await Promise.all(Array.from({length:10},()=>account('ATTENDEE'))));
     }
-    const results = await Promise.all(participants.map(person=>post('lock',person,{
+    const durations=[];
+    const started=performance.now();
+    const results = await Promise.all(participants.map(async person=>{
+      const start=performance.now();
+      const status=await post('lock',person,{
       eventId:event.id,seatIds:[seats[2].id]
-    },0)));
+      },0);
+      durations.push(performance.now()-start);
+      return status;
+    }));
+    const wall=performance.now()-started;
+    durations.sort((a,b)=>a-b);
+    const percentile=p=>Number(durations[Math.ceil(p*durations.length)-1].toFixed(1));
+    console.log('Lock burst (ms)',{p50:percentile(.50),p95:percentile(.95),p99:percentile(.99),wall:Math.round(wall)});
     assert.equal(results.filter(code=>code===200).length,1);
     assert.equal(results.filter(code=>code===409).length,49);
   });

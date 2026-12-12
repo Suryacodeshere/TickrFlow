@@ -122,6 +122,10 @@ export default function LoginPage() {
           </p>
         </div>
 
+        <div className="flex flex-wrap gap-3 justify-center mt-5 text-sm">
+          <Link className="mapChip" href="/demo">Attendee demo</Link>
+          <Link className="mapChip" href="/demo/organizer">Organizer demo</Link>
+        </div>
         {error && (
           <div className="mt-6 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs px-4 py-3 rounded-2xl">
             {error}

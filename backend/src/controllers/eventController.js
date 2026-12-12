@@ -44,7 +44,20 @@ export const dashboard = route(async (req,res) => {
   const rows = await db.$queryRaw`
     SELECT e.id, e.title, e.date, e.location, e."totalSeats",
       COUNT(s.id)::int AS booked, COALESCE(SUM(s.price),0)::float8 AS revenue,
-      (SELECT COUNT(*)::int FROM "Booking" b WHERE b."eventId"=e.id AND b."checkedInAt" IS NOT NULL) AS admitted
+      (SELECT COUNT(*)::int FROM "Booking" b WHERE b."eventId"=e.id AND b."checkedInAt" IS NOT NULL) AS admitted,
+      (SELECT json_agg(t) FROM (
+        SELECT category, COUNT(*)::int AS capacity,
+          COUNT(*) FILTER(WHERE status='BOOKED')::int AS sold,
+          COUNT(*) FILTER(WHERE "heldUntil" > (now() AT TIME ZONE 'UTC'))::int AS held
+        FROM "Seat" WHERE "eventId"=e.id GROUP BY category ORDER BY category
+      ) t) AS tiers,
+      (SELECT json_agg(d) FROM (
+        SELECT to_char(b."createdAt" + interval '330 minutes','YYYY-MM-DD') AS day,
+          SUM(b."totalAmount") AS revenue, COUNT(*)::int AS orders
+        FROM "Booking" b WHERE b."eventId"=e.id AND b.status='CONFIRMED'
+          AND b."createdAt" >= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '31 days'
+        GROUP BY 1 ORDER BY 1
+      ) d) AS daily
     FROM "Event" e LEFT JOIN "Seat" s ON s."eventId"=e.id AND s.status='BOOKED'
     WHERE e."organizerId"=${req.user.id} GROUP BY e.id ORDER BY e.date DESC`;
   res.json(rows);

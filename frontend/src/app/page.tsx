@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Calendar, MapPin, Ticket, LogOut, ArrowRight, ClipboardList,
-  Eye, Activity, X, ShieldCheck, Clock, Menu
+  Eye, X, ShieldCheck, Menu, Activity, ChartNoAxesCombined
 } from 'lucide-react';
 
 interface Event {
@@ -51,7 +51,6 @@ export default function LandingPage() {
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [showBookingsModal, setShowBookingsModal] = useState(false);
   const [selectedQR, setSelectedQR] = useState<string | null>(null);
-  const [activeControlSlide, setActiveControlSlide] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { user, logout, getAuthHeaders } = useAuth();
@@ -72,7 +71,7 @@ export default function LandingPage() {
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const response = await fetch(`${backendUrl}/api/events`);
+        const response = await fetch(`${backendUrl}/api/events`,{signal:AbortSignal.timeout(60000)});
         if (response.ok) {
           const data = await response.json();
           setEvents(Array.isArray(data) ? data : []);
@@ -127,39 +126,10 @@ export default function LandingPage() {
     return new Date(dateString).toLocaleDateString(undefined, options);
   };
 
-  // Truthful feature breakdown strictly matching the real TickrFlow codebase
-  const organizerFeatures = [
-    {
-      title: "Direct Primary Ticketing",
-      highlight: "#FED0AB",
-      desc: "Fixed transparent seat pricing with zero predatory markups. Organizers configure exact tier pricing directly."
-    },
-    {
-      title: "Interactive 2D Seating Matrix",
-      highlight: "#B0ADE9",
-      desc: "See available, reserved and booked seats on the same map."
-    },
-    {
-      title: "Timed reservations",
-      highlight: "#68C6F5",
-      desc: "Seats return to the map when a reservation expires."
-    },
-    {
-      title: "QR tickets",
-      highlight: "#3FE5A4",
-      desc: "Scan a ticket at the door and confirm admission for the entire booking."
-    },
-    {
-      title: "Sales and attendance",
-      highlight: "#E6DFF1",
-      desc: "Review gross ticket sales, occupancy and group admissions for each event."
-    }
-  ];
-
   return (
     <div className="min-h-screen bg-black text-white relative overflow-x-hidden selection:bg-[#d7f3f6] selection:text-black">
 
-      {/* 1. RealTicket EXACT Top Header Navbar */}
+
       <motion.header
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -167,7 +137,7 @@ export default function LandingPage() {
         className="sticky top-0 z-50 w-full bg-black/80 backdrop-blur-md border-b border-white/[0.04]"
       >
         <div className="max-w-[1440px] mx-auto px-4 sm:px-12 h-20 flex items-center justify-between">
-          {/* Logo matching realticket typographic mark */}
+
           <Link href="/" className="flex items-center gap-1 group">
             <span className="font-medium text-2xl tracking-tighter text-white lowercase">
               tickr<span className="font-bold text-white">flow</span>
@@ -176,10 +146,10 @@ export default function LandingPage() {
 
           {/* Desktop Navigation Links */}
           <div className="hidden lg:flex items-center gap-6 xl:gap-10 text-sm font-normal text-white">
-            <a href="#overview" className="hover:opacity-75 transition-opacity">Overview</a>
-            <a href="#organizers" className="hover:opacity-75 transition-opacity">Organizers</a>
-            <a href="#fans" className="hover:opacity-75 transition-opacity">Fans</a>
-            <a href="#events" className="hover:opacity-75 transition-opacity">Events</a>
+            <a href="#events" className="hover:text-[#d7f3f6]">Events</a>
+            <Link href="/demo" className="hover:text-[#d7f3f6]">Attendee demo</Link>
+            <Link href="/demo/organizer" className="hover:text-[#d7f3f6]">Organizer demo</Link>
+            <Link href="/demo/race" className="hover:text-[#d7f3f6]">Seat race</Link>
 
             {/* User authentication & controls */}
             {user ? (
@@ -253,27 +223,9 @@ export default function LandingPage() {
               className="lg:hidden border-t border-white/10 bg-black/95 backdrop-blur-2xl overflow-hidden px-6 py-6 space-y-4"
             >
               <nav className="flex flex-col space-y-3 text-sm font-medium text-white/80">
-                <a
-                  href="#overview"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="hover:text-white py-1 transition-colors"
-                >
-                  Overview
-                </a>
-                <a
-                  href="#organizers"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="hover:text-white py-1 transition-colors"
-                >
-                  Organizers
-                </a>
-                <a
-                  href="#fans"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="hover:text-white py-1 transition-colors"
-                >
-                  Fans
-                </a>
+                <Link href="/demo">Attendee demo</Link>
+                <Link href="/demo/organizer">Organizer demo</Link>
+                <Link href="/demo/race">Seat race</Link>
                 <a
                   href="#events"
                   onClick={() => setMobileMenuOpen(false)}
@@ -324,8 +276,8 @@ export default function LandingPage() {
         </AnimatePresence>
       </motion.header>
 
-      {/* 2. RealTicket HERO SECTION with Fluid Motion & Parallax Curves */}
-      <section className="relative w-full min-h-[90vh] flex items-center justify-center overflow-hidden py-12 lg:py-20">
+
+      <section className="relative w-full min-h-[72vh] flex items-center justify-center overflow-hidden py-12 lg:py-20">
 
         {/* Background Curving Ribbon SVGs (Subtle background framing with dark radial mask to prevent text overlap) */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
@@ -407,28 +359,18 @@ export default function LandingPage() {
               transition={{ duration: 0.9, delay: 0.2, ease: smoothEase }}
               className="text-base sm:text-lg xl:text-xl text-white/80 font-light leading-relaxed max-w-[560px] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
             >
-              Pick your seats on a live map, hold them for five minutes and bring your QR ticket to the door.
+              Choose seats together, check out in five minutes and show one QR ticket at the door.
             </motion.p>
 
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.3, ease: smoothEase }}
-              className="pt-2 flex items-center"
-            >
-              <motion.a
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
-                href="#events"
-                className="px-9 py-4 rounded-full bg-white text-black font-semibold text-sm hover:bg-[#d7f3f6] transition-all shadow-[0_0_35px_rgba(255,255,255,0.22)] inline-flex items-center gap-2 cursor-pointer"
-              >
-                <span>Explore Events</span>
-                <ArrowRight className="h-4 w-4" />
-              </motion.a>
-            </motion.div>
+            <div className="flex flex-wrap gap-3 items-center">
+              <a href="#events" className="tfAction">Explore events <ArrowRight size={17}/></a>
+              <Link href="/demo" className="tfAction secondary"><Ticket size={17}/>Try as attendee</Link>
+              <Link href="/demo/organizer" className="tfAction secondary"><ChartNoAxesCombined size={17}/>Try as organizer</Link>
+            </div>
+            <p className="text-sm text-white/60">Both demos run in this tab. No account or payment details needed.</p>
           </div>
 
-          {/* Right Image: Exact Hand with iPhone with Floating Entrance */}
+
           <motion.div
             initial={{ opacity: 0, scale: 0.94, y: 40 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -447,7 +389,14 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 7. LIVE CONCERTS & EVENTS SECTION (Always scheduled on future dates!) */}
+      <aside className="max-w-[1344px] mx-5 xl:mx-auto rounded-[30px] border border-white/15 flex flex-wrap items-center justify-between gap-6 p-7 sm:p-10 bg-gradient-to-r from-[#211e39] to-[#0c191a]">
+        <div>
+          <p className="tfKicker flex gap-2 items-center"><Activity size={16}/> Concurrency lab</p>
+          <h2 className="text-3xl sm:text-4xl font-light mt-3">50 fans. One seat. <strong>Who gets it?</strong></h2>
+          <p className="text-sm text-white/65 mt-3">Run a live Redis race and compare it with the PostgreSQL booking benchmark.</p>
+        </div>
+        <Link className="tfAction" href="/demo/race">Run the experiment <ArrowRight size={17}/></Link>
+      </aside>
       <section id="events" className="py-24 px-6 sm:px-12 max-w-[1440px] mx-auto scroll-mt-20">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -474,7 +423,7 @@ export default function LandingPage() {
           <input type="date" aria-label="Event date" className="rounded-2xl border border-white/20 bg-white/5 px-5 py-4 [color-scheme:dark]" value={day} onChange={e=>setDay(e.target.value)}/>
           {(search || day) && <button className="px-4 text-sm text-[#d7f3f6]" onClick={()=>{setSearch('');setDay('');}}>Clear filters</button>}
         </div>
-        {failed ? <p role="alert">Events could not be loaded. <button className="underline" onClick={()=>window.location.reload()}>Try again</button></p> : loadingEvents ? (
+        {failed ? <p role="alert">The live calendar is unavailable.  <button className="underline" onClick={()=>window.location.reload()}>Try again</button> or <Link href="/demo" className="underline">use the instant demo</Link>.</p> : loadingEvents ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {[1, 2].map((n) => (
               <div key={n} className="h-96 rounded-[36px] bg-white/[0.02] border border-white/5 animate-pulse"></div>
@@ -557,410 +506,7 @@ export default function LandingPage() {
         )}
       </section>
 
-      {/* 3. RealTicket SECTION: "We are eliminating the issues of traditional ticketing" */}
-      <section id="overview" className="py-28 px-6 sm:px-12 max-w-[1440px] mx-auto scroll-mt-20">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8, ease: smoothEase }}
-          className="text-center max-w-4xl mx-auto mb-20"
-        >
-          <h2 className="text-4xl sm:text-6xl font-light text-white tracking-tight leading-tight">
-            We are eliminating the issues <br />
-            <span className="text-gradient-peach-lilac font-bold">of traditional ticketing</span>
-          </h2>
-        </motion.div>
 
-        {/* RealTicket STACKED CARDS with Images & Hover Micro-Interactions */}
-        <div className="space-y-8 max-w-[1280px] mx-auto">
-
-          {/* Card 1: Fee Gouging */}
-          <motion.div
-            initial={{ opacity: 0, y: 35 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.8, ease: smoothEase }}
-            whileHover={{ scale: 1.01 }}
-            className="realticket-card-1 rounded-[40px] p-8 sm:p-14 transition-all sticky top-24 z-10 shadow-2xl"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center min-h-[300px]">
-              <div className="space-y-4 max-w-[460px]">
-                <h3 className="text-3xl sm:text-5xl font-bold text-[#d7f3f6]">Fee Gouging</h3>
-                <p className="text-xl sm:text-2xl font-normal text-white leading-snug">
-                  Unexpected markups can put a show out of reach.
-                </p>
-                <p className="text-sm text-white/70 font-light pt-2">
-                  The organizer sets each ticket price. See your total before you reserve.
-                </p>
-              </div>
-              <div className="flex justify-center md:justify-end">
-                <Image width={355} height={490} src="/realticket/feeGouging.png"
-                  alt="Fee Gouging illustration"
-                  className="max-h-[260px] w-auto object-contain drop-shadow-xl"
-                />
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Card 2: Snubbed Artists & Bot Scalping */}
-          <motion.div
-            initial={{ opacity: 0, y: 35 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.8, ease: smoothEase }}
-            whileHover={{ scale: 1.01 }}
-            className="realticket-card-2 rounded-[40px] p-8 sm:p-14 transition-all sticky top-28 z-20 shadow-2xl"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center min-h-[300px]">
-              <div className="space-y-4 max-w-[460px]">
-                <h3 className="text-3xl sm:text-5xl font-bold text-[#fed0ab]">Bot Scalping</h3>
-                <p className="text-xl sm:text-2xl font-normal text-white leading-snug">
-                  Automated scripts hoard seats while legitimate fans are locked out.
-                </p>
-                <p className="text-sm text-white/70 font-light pt-2">
-                  Hold up to ten seats for five minutes while you complete payment.
-                </p>
-              </div>
-              <div className="flex justify-center md:justify-end">
-                <Image width={415} height={498} src="/realticket/snubbedArtists.png"
-                  alt="Snubbed artists illustration"
-                  className="max-h-[260px] w-auto object-contain drop-shadow-xl"
-                />
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Card 3: Transfer Risk & Counterfeits */}
-          <motion.div
-            initial={{ opacity: 0, y: 35 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.8, ease: smoothEase }}
-            whileHover={{ scale: 1.01 }}
-            className="realticket-card-3 rounded-[40px] p-8 sm:p-14 transition-all sticky top-32 z-30 shadow-2xl"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center min-h-[300px]">
-              <div className="space-y-4 max-w-[460px]">
-                <h3 className="text-3xl sm:text-5xl font-bold text-[#b0ade9]">Transfer Risk</h3>
-                <p className="text-xl sm:text-2xl font-normal text-white leading-snug">
-                  Counterfeits and fraudulent duplicates ruin the entry experience.
-                </p>
-                <p className="text-sm text-white/70 font-light pt-2">
-                  Each confirmed pass is secured with a dynamically generated scannable QR ticket verified against the host database.
-                </p>
-              </div>
-              <div className="flex justify-center md:justify-end">
-                <Image width={419} height={505} src="/realticket/transferRisk.png"
-                  alt="Transfer risk illustration"
-                  className="max-h-[260px] w-auto object-contain drop-shadow-xl"
-                />
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Card 4: Concurrency & Clunky Navigation */}
-          <motion.div
-            initial={{ opacity: 0, y: 35 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.8, ease: smoothEase }}
-            whileHover={{ scale: 1.01 }}
-            className="realticket-card-4 rounded-[40px] p-8 sm:p-14 transition-all sticky top-36 z-40 shadow-2xl"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center min-h-[300px]">
-              <div className="space-y-4 max-w-[460px]">
-                <h3 className="text-3xl sm:text-5xl font-bold text-[#e6dff1]">Race Conditions</h3>
-                <p className="text-xl sm:text-2xl font-normal text-white leading-snug">
-                  High-traffic on-sales crash legacy queues and trigger double bookings.
-                </p>
-                <p className="text-sm text-white/70 font-light pt-2">
-                  We reserve your seats as a group. If a seat becomes unavailable, you can choose a different group.
-                </p>
-              </div>
-              <div className="flex justify-center md:justify-end">
-                <Image width={525} height={587} src="/realticket/weakEventNavigation.png"
-                  alt="Concurrency and weak navigation"
-                  className="max-h-[260px] w-auto object-contain drop-shadow-xl"
-                />
-              </div>
-            </div>
-          </motion.div>
-
-        </div>
-      </section>
-
-      {/* 4. RealTicket SECTION: "We are resetting the playing field" with Rich Visual Image & Atmosphere */}
-      <section className="py-24 px-6 sm:px-12 text-center max-w-[1280px] mx-auto relative overflow-hidden">
-
-        {/* Background Atmosphere & Decorative Ribbons */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden -z-10">
-          <div className="absolute -top-12 -left-20 opacity-20 pointer-events-none">
-            <Image width={649} height={453} src="/realticket/desktop-left-2.svg" alt="" className="w-[450px]" />
-          </div>
-          <div className="absolute -bottom-10 -right-20 opacity-20 pointer-events-none">
-            <Image width={655} height={453} src="/realticket/desktop-right-2.svg" alt="" className="w-[450px]" />
-          </div>
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-gradient-to-r from-[#68c6f5]/10 via-[#3fe5a4]/15 to-[#b0ade9]/10 blur-3xl rounded-full"></div>
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8, ease: smoothEase }}
-          className="max-w-3xl mx-auto mb-12"
-        >
-          <h2 className="text-4xl sm:text-6xl font-light text-white tracking-tight">
-            We are resetting the <span className="text-gradient-blue-mint font-bold">playing field</span>
-          </h2>
-          <p className="mt-6 text-xl sm:text-3xl font-light text-white/90 leading-relaxed">
-            tickrflow shifts the power to the people, where it belongs
-          </p>
-        </motion.div>
-
-        {/* Visual Element: Audience Festival Group Showcase from RealTicket */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 35 }}
-          whileInView={{ opacity: 1, scale: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 1, ease: smoothEase }}
-          className="relative max-w-[960px] mx-auto rounded-[32px] sm:rounded-[40px] overflow-hidden border border-white/10 shadow-[0_20px_70px_rgba(0,0,0,0.8),0_0_60px_rgba(63,229,164,0.12)] group"
-        >
-          <Image width={680} height={256} src="/realticket/audienceGroup.png"
-            alt="Crowd enjoying concert festival"
-            className="w-full h-auto object-cover transform transition-transform duration-700 group-hover:scale-105"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent flex flex-col justify-end p-6 sm:p-10 text-left">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-xs font-medium text-[#3fe5a4] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#3fe5a4]"></span>
-                Live venue map
-              </span>
-              <span className="px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-xs font-medium text-white/90">
-                Live seat availability
-              </span>
-              <span className="px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-xs font-medium text-[#d7f3f6]">
-                Group reservations
-              </span>
-            </div>
-          </div>
-        </motion.div>
-      </section>
-
-      {/* 5. RealTicket SECTION: Total Event Control Platform (Organizers) */}
-      <section id="organizers" className="py-24 px-6 sm:px-12 max-w-[1440px] mx-auto scroll-mt-20 relative">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8, ease: smoothEase }}
-          className="mb-14 max-w-3xl"
-        >
-          <h2 className="text-4xl sm:text-6xl font-light text-white tracking-tight leading-tight">
-            Event organizers enjoy advanced control with the tickrflow <span className="text-gradient-lilac-aqua font-bold">Total Event Control Platform</span>
-          </h2>
-        </motion.div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          {/* Left interactive slider / selector */}
-          <div className="lg:col-span-5 space-y-4">
-            {organizerFeatures.map((feat, idx) => (
-              <motion.button
-                type="button"
-                aria-expanded={activeControlSlide === idx}
-                key={idx}
-                initial={{ opacity: 0, x: -20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: idx * 0.08, ease: smoothEase }}
-                onClick={() => setActiveControlSlide(idx)}
-                className={`w-full text-left p-6 rounded-2xl cursor-pointer transition-all border relative ${
-                  activeControlSlide === idx
-                    ? 'border-white/20 bg-white/[0.06] shadow-xl'
-                    : 'border-transparent bg-transparent hover:bg-white/[0.02] text-white/40'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <h3
-                    className="text-2xl font-normal text-white"
-                    style={{ color: activeControlSlide === idx ? feat.highlight : undefined }}
-                  >
-                    {feat.title}
-                  </h3>
-                  {activeControlSlide === idx && (
-                    <motion.span
-                      layoutId="activeFeatureDot"
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: feat.highlight }}
-                    />
-                  )}
-                </div>
-                {activeControlSlide === idx && (
-                  <motion.p
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.35, ease: smoothEase }}
-                    className="text-sm text-white/70 font-light mt-3 leading-relaxed"
-                  >
-                    {feat.desc}
-                  </motion.p>
-                )}
-              </motion.button>
-            ))}
-          </div>
-
-          {/* Right Presentation Image (laptop-fold.png with Glowing Halo & Status Badges) */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 30 }}
-            whileInView={{ opacity: 1, scale: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 1, ease: smoothEase }}
-            className="lg:col-span-7 flex flex-col items-center justify-center relative"
-          >
-            <div className="relative w-full max-w-[850px] flex items-center justify-center">
-              {/* Ambient radial glow */}
-              <div className="absolute inset-0 bg-gradient-to-r from-[#b0ade9]/20 via-[#68c6f5]/15 to-transparent blur-3xl -z-10 rounded-full scale-90"></div>
-
-              <Image width={976} height={779} src="/realticket/laptop-fold.png"
-                alt="TickrFlow Event Control Platform"
-                className="w-full h-auto object-contain drop-shadow-2xl"
-              />
-
-              {/* Floating Live Architecture Badges */}
-              <motion.div
-                initial={{ opacity: 0, y: 15 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.4, ease: smoothEase }}
-                className="hidden sm:flex absolute -bottom-4 left-6 px-4 py-2 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs text-[#3fe5a4] items-center gap-2 shadow-xl"
-              >
-                <Activity className="h-3.5 w-3.5 text-[#3fe5a4]" />
-                <span>Live seat updates</span>
-              </motion.div>
-              <motion.div
-                initial={{ opacity: 0, y: -15 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.5, ease: smoothEase }}
-                className="hidden sm:flex absolute -top-4 right-6 px-4 py-2 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs text-[#68c6f5] items-center gap-2 shadow-xl"
-              >
-                <Clock className="h-3.5 w-3.5 text-[#68c6f5]" />
-                <span>Five-minute reservations</span>
-              </motion.div>
-            </div>
-
-            {user?.role === 'ORGANIZER' && (
-              <div className="mt-8">
-                <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                  <Link
-                    href="/dashboard"
-                    className="px-8 py-3 rounded-full bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all inline-flex items-center gap-2"
-                  >
-                    <span>Open Organizer Dashboard</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </motion.div>
-              </div>
-            )}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* 6. RealTicket SECTION: 4-Pill Bento Highlights + Mobile Interface Showcase (Fans) */}
-      <section id="fans" className="py-24 px-6 sm:px-12 max-w-[1440px] mx-auto scroll-mt-20">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8, ease: smoothEase }}
-          className="text-center max-w-4xl mx-auto mb-16"
-        >
-          <h2 className="text-4xl sm:text-6xl font-light text-white tracking-tight leading-tight">
-            Event goers finally enjoy an <span className="text-gradient-peach-lilac font-bold">epic experience</span> from purchase through performance
-          </h2>
-        </motion.div>
-
-        {/* 4-Pill Bento Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
-          {/* Pill 1 */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.05, ease: smoothEase }}
-            whileHover={{ scale: 1.025, y: -4 }}
-            className="pill-bento-1 rounded-[36px] p-8 min-h-[260px] flex flex-col justify-between text-left transition-all"
-          >
-            <p className="text-xs uppercase font-bold tracking-widest text-[#fed0ab]">Timed hold</p>
-            <p className="text-2xl font-normal text-white leading-snug">
-              A five-minute window to complete your purchase
-            </p>
-          </motion.div>
-
-          {/* Pill 2 */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.15, ease: smoothEase }}
-            whileHover={{ scale: 1.025, y: -4 }}
-            className="pill-bento-2 rounded-[36px] p-8 min-h-[260px] flex flex-col justify-between text-left transition-all"
-          >
-            <p className="text-xs uppercase font-bold tracking-widest text-[#68c6f5]">Instant Passes</p>
-            <p className="text-2xl font-normal text-white leading-snug">
-              Download your QR ticket after payment confirmation
-            </p>
-          </motion.div>
-
-          {/* Pill 3 */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.25, ease: smoothEase }}
-            whileHover={{ scale: 1.025, y: -4 }}
-            className="pill-bento-3 rounded-[36px] p-8 min-h-[260px] flex flex-col justify-between text-left transition-all"
-          >
-            <p className="text-xs uppercase font-bold tracking-widest text-[#d7f3f6]">Clear Pricing</p>
-            <p className="text-2xl font-normal text-white leading-snug">
-              Transparent tier pricing for VIP, General, and Balcony seats
-            </p>
-          </motion.div>
-
-          {/* Pill 4 */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.35, ease: smoothEase }}
-            whileHover={{ scale: 1.025, y: -4 }}
-            className="pill-bento-4 rounded-[36px] p-8 min-h-[260px] flex flex-col justify-between text-left transition-all"
-          >
-            <p className="text-xs uppercase font-bold tracking-widest text-[#e6dff1]">Live Sync</p>
-            <p className="text-2xl font-normal text-white leading-snug">
-              Seat availability updates while you browse
-            </p>
-          </motion.div>
-        </div>
-
-        {/* Dual Phone Showcase Image */}
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.9, delay: 0.2, ease: smoothEase }}
-          className="flex justify-center max-w-[850px] mx-auto"
-        >
-          <Image width={1931} height={1746} sizes="(max-width: 768px) 90vw, 680px" src="/realticket/phonesImage.png"
-            alt="TickrFlow mobile booking flow"
-            className="w-full max-w-[680px] h-auto object-contain drop-shadow-2xl"
-          />
-        </motion.div>
-      </section>
-
-      {/* 9. RealTicket Clean Minimalist Footer */}
       <footer className="border-t border-white/10 py-16 px-6 sm:px-12 max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-2">
           <span className="font-medium text-2xl tracking-tighter text-white lowercase">
@@ -970,11 +516,12 @@ export default function LandingPage() {
         </div>
 
         <div className="flex flex-wrap justify-center items-center gap-4 sm:gap-8 text-xs text-white/60">
-          <a href="#overview" className="hover:text-white transition-colors">Overview</a>
-          <a href="#organizers" className="hover:text-white transition-colors">Organizers</a>
-          <a href="#fans" className="hover:text-white transition-colors">Fans</a>
-          <a href="#events" className="hover:text-white transition-colors">Events</a>
-          <Link href="/login" className="hover:text-white transition-colors">Sign In</Link>
+            <a href="#events" className="hover:text-[#d7f3f6]">Events</a>
+            <Link href="/demo" className="hover:text-[#d7f3f6]">Attendee demo</Link>
+            <Link href="/demo/organizer" className="hover:text-[#d7f3f6]">Organizer demo</Link>
+            <Link href="/demo/race" className="hover:text-[#d7f3f6]">Seat race</Link>
+          <a href={backendUrl+'/docs/'}>Swagger</a>
+          <a href="https://github.com/Suryacodeshere/TickrFlow">GitHub</a>
         </div>
       </footer>
 

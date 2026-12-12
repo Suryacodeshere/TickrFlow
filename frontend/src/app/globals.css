@@ -207,3 +207,43 @@ html.lenis, html.lenis body {
     scroll-behavior: auto !important;
   }
 }
+
+.tfPanel {
+  padding: clamp(16px,2vw,30px);
+  background: linear-gradient(145deg,#15151d,#0c0c11);
+  border-radius: 26px;
+  border: 1px solid #ffffff1c;
+}
+.tfKicker {
+  color:#a6e8db;
+  font: 600 11px/1.6 ui-monospace,monospace;
+  text-transform:uppercase;
+  letter-spacing:.16em;
+}
+.tfAction,.mapChip {
+  border-radius:999px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  transition:background .18s,color .18s,transform .18s;
+  cursor:pointer;
+}
+.tfAction {background:#d7f3f6;color:#11121b;font-size:14px;font-weight:650;padding:14px 22px}
+.mapChip,.tfAction.secondary {background:#1b1b24;color:#f3f3fa;border:1px solid #ffffff24}
+.mapChip {padding:9px 13px;font-size:12px;min-height:38px}
+.mapChip[aria-pressed=true] {border-color:#a7dfed;background:#25383e}
+.tfAction:hover:not(:disabled),.mapChip:hover:not(:disabled){background:#f1edf9;color:#11121b;transform:translateY(-1px)}
+.tfAction:disabled,.mapChip:disabled {opacity:.45;cursor:not-allowed}
+.arenaPane {overflow:auto;overscroll-behavior:contain;max-height:510px;user-select:none;scrollbar-width:thin;cursor:grab;
+  background:radial-gradient(ellipse at top,#18202c,#090a10 70%);border-radius:20px;border:1px solid #ffffff12}
+.arenaPane:active{cursor:grabbing}
+.arenaSeat {position:absolute;font-size:12px;font-weight:600;border:1px solid;border-bottom-width:3px;border-radius:30% 30% 42% 42%;transition:background .15s,opacity .2s}
+.arenaSeat:enabled {cursor:pointer}
+.arenaSeat:enabled:hover {outline:1px solid white;outline-offset:2px}
+.arenaSeat[aria-pressed=true]{box-shadow:0 0 16px #c5f5ff60}
+@media(max-width:640px){
+ .mapChip {padding:9px 10px}
+ .tfAction {padding:13px 17px}
+ .arenaPane {max-height:420px}
+}

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
+import Insights, {indiaDay,type Report} from '@/components/Insights';
 import Admission from '@/components/Admission';
 import Link from 'next/link';
 import {
@@ -10,7 +11,7 @@ import {
   ChevronRight, BarChart2, X, ArrowUpRight
 } from 'lucide-react';
 
-interface Event {
+interface Event extends Report {
   id: number;
   title: string;
   description: string;
@@ -24,6 +25,7 @@ export default function DashboardPage() {
   const { user, loading, token, getAuthHeaders, logout } = useAuth();
   const router = useRouter();
 
+  const [today,setToday]=useState('');
   const [events, setEvents] = useState<Event[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [error, setError] = useState('');
@@ -65,6 +67,7 @@ export default function DashboardPage() {
       if (response.status === 401) { localStorage.removeItem('tf_token'); localStorage.removeItem('tf_user'); return window.location.replace('/login'); }
       if (!response.ok) throw new Error();
       setEvents(await response.json());
+      setToday(indiaDay(Date.now()));
     } catch {
       setError('Could not refresh sales. Please try again.');
     } finally {
@@ -272,6 +275,7 @@ export default function DashboardPage() {
           </div>
         </section>
 
+        {events.length>0 && today && <Insights events={events} today={today}/>}
         {/* Managed Events List */}
         <section className="space-y-6">
           <div className="flex items-center justify-between pb-3">

@@ -2,19 +2,21 @@
 
 **Real-time event ticketing with group seat reservations, Razorpay checkout and QR check-in.**
 
-[Public demo](https://tickr-flow-nu.vercel.app) · [How booking works](#how-booking-works) · [Test results](#test-results) · [Run locally](#run-locally) · [Author](https://github.com/Suryacodeshere)
+[Try as attendee](https://tickr-flow-nu.vercel.app/demo) · [Try as organizer](https://tickr-flow-nu.vercel.app/demo/organizer) · [Run a seat race](https://tickr-flow-nu.vercel.app/demo/race) · [Swagger UI](https://tickrflow.onrender.com/docs/) · [How booking works](#how-booking-works) · [Test results](#test-results) · [Run locally](#run-locally) · [Author](https://github.com/Suryacodeshere)
 
 **50 buyers, one seat.** In a local PostgreSQL test, 50 accounts requested the same seat concurrently. One request secured the hold, 49 received the expected HTTP 409 conflict, and none returned a server error. [See the test and assertions](backend/booking.test.js).
 
-![TickrFlow suggesting adjacent balcony seats E4, E5 and E6 for a party of three, with an itemized order totaling ₹1,950](docs/seat-selection.png)
+![TickrFlow demo with a curved stage, selectable price tiers and a three-seat group](docs/seat-selection.png)
 
-*Seat selection in the current build using sample event data. The public demo runs an earlier version.*
+**Try it in one minute.** Open the [attendee demo](https://tickr-flow-nu.vercel.app/demo), click **Find seats together**, reserve the group and simulate payment. Follow **View organizer dashboard** to see the sale and admit the group. Reset to try again. Both roles use sample data in the same browser tab. No credentials, payment details or live inventory changes are involved.
+
+The separate [public calendar](https://tickr-flow-nu.vercel.app/#events) connects to the Express API and PostgreSQL. Sign in there to exercise server-backed reservations. The API can take a moment to wake up. The private demo works even while it starts.
 
 ## What you can do
 
 - **Find a show.** Search by artist, venue or city and filter by date. Choose seats on the map or ask TickrFlow for the lowest-priced adjacent seats for your group.
 - **Book together.** Reserve up to ten seats for five minutes. Refresh the page without losing an active hold, complete checkout and download a QR pass from **My Tickets**.
-- **Run an event.** Define seating rows and price tiers, track gross sales and occupancy, then admit a group with one QR scan or booking reference. Each organizer sees only their own dashboard data.
+- **Run an event.** Define seating rows and price tiers, track gross sales and occupancy, then admit a group with one QR scan or booking reference. Filter confirmed orders and revenue by event over 7, 14 or 30 days, with live hold counts by tier. Each organizer sees only their own dashboard data.
 
 ## How booking works
 
@@ -48,9 +50,23 @@ The following checks passed locally against an isolated database. The contention
 
 | Check | Observed result |
 | --- | --- |
-| [Node.js and PostgreSQL tests](backend/booking.test.js) | 9 passed, including overlapping reservations, organizer isolation, late capture, webhook replay and duplicate admission |
-| [Playwright checkout](frontend/checkout.spec.ts) | Signed in, selected adjacent seats, reloaded during the hold, completed simulated payment and opened the QR pass at mobile width |
+| [Node.js and PostgreSQL tests](backend/booking.test.js) | 10 passed, including overlapping reservations, organizer isolation, late capture, webhook replay and duplicate admission |
+| [Playwright browser tests](frontend/checkout.spec.ts) | 3 passed, covering signed-in checkout and QR retrieval, the mobile demo through organizer check-in, and the IndexedDB seat race |
 | Frontend quality | Production build and TypeScript checks passed. ESLint reported zero errors and warnings. |
+
+### Reservation latency
+
+Three consecutive runs on 12 December 2026, each with **50 authenticated HTTP requests for the same available seat**, against the Express API and a disposable local PostgreSQL 19 database. Node 22 ran the client and API on the same Windows machine, with a five-connection Prisma pool per process. Redis notifications and rate limits were disabled for this test.
+
+| Run | Successful holds | HTTP 409 conflicts | Other outcomes | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 49 | 0 | 211.2 ms | 240.6 ms | 271.6 ms |
+| 2 | 1 | 49 | 0 | 246.3 ms | 306.1 ms | 335.9 ms |
+| 3 | 1 | 49 | 0 | 267.3 ms | 318.2 ms | 349.8 ms |
+
+The [test](backend/booking.test.js) measures each request from the client through JSON parsing and reports nearest-rank percentiles across all 50 responses. At this sample size p99 is the slowest response. Timings include local scheduling and token signing. No payment processing occurs in this burst.
+
+**How the interactive lab differs.** The Redis race sends one HTTP request and measures 10, 25 or 50 concurrent SET NX commands against one temporary key. A second mode races IndexedDB transactions in the browser. These exercise atomic claims independently of the PostgreSQL booking benchmark. The Redis demo limits each IP to five runs per minute and each API instance to twenty.
 
 The [GitHub Actions workflow](.github/workflows/test.yml) provisions PostgreSQL and runs the API tests, lint, production build and browser checkout on pushes and pull requests.
 
@@ -66,16 +82,28 @@ The [GitHub Actions workflow](.github/workflows/test.yml) provisions PostgreSQL 
 
 ## Run locally
 
+### Docker Compose
+
+With Docker running, start the isolated local stack from the repository root.
+
+```sh
+docker compose up --build -d
+```
+
+Open the [private attendee demo](http://localhost:3000/demo), [organizer dashboard demo](http://localhost:3000/demo/organizer), [seat race](http://localhost:3000/demo/race) or [Swagger UI](http://127.0.0.1:5000/docs/). The web and API ports bind to loopback. PostgreSQL and Redis stay on the Compose network. The API applies migrations to its own local database, which starts empty. Use the private demo to try sample events. Run `docker compose down` to stop the stack and retain its volume.
+
+### Native development
+
 Install Node.js 22 and npm, then create an empty local PostgreSQL database named `tickrflow`. The local demo works without Redis, Google sign-in or Razorpay credentials.
 
-### 1. Get the project
+#### 1. Get the project
 
 ```sh
 git clone https://github.com/Suryacodeshere/TickrFlow.git
 cd TickrFlow
 ```
 
-### 2. Configure the API
+#### 2. Configure the API
 
 Create `backend/.env` and replace the database username and password with your local credentials.
 
@@ -100,7 +128,7 @@ npm run dev
 
 The [seed script](backend/prisma/seed.js) requires an empty local development database. It creates five sample events and prints the attendee and organizer credentials. Skip seeding if you already have data. Without a development `JWT_SECRET`, sessions expire when the API restarts.
 
-### 3. Start the web app
+#### 3. Start the web app
 
 Create `frontend/.env.local` with the following setting.
 
@@ -118,7 +146,7 @@ npm run dev
 
 Open [TickrFlow](http://localhost:3000) and check [API readiness](http://localhost:5000/ready).
 
-### 4. Try the full flow
+#### 4. Try the full flow
 
 Sign in as the seeded attendee, choose a show and reserve two adjacent seats. Refresh the page to check the countdown, then complete the simulated payment. Open **My Tickets** and copy the booking reference. Sign in as the seeded organizer, open that event's **Check in tickets** panel and enter the reference twice. The first attempt admits the group. The second is rejected.
 

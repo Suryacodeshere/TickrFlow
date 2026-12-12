@@ -8,7 +8,9 @@ import db from './config/db.js';
 import auth from './routes/authRoutes.js';
 import events from './routes/eventRoutes.js';
 import bookings from './routes/bookingRoutes.js';
-import { connectRedis, publish } from './config/redis.js';
+import swagger from 'swagger-ui-express';
+import spec from './openapi.js';
+import { connectRedis, publish, race } from './config/redis.js';
 import { razorpayWebhook } from './controllers/bookingController.js';
 
 validateConfig();
@@ -51,6 +53,25 @@ if (production || process.env.DISABLE_RATE_LIMIT !== 'true') {
   app.use('/api/auth',limiter(20,600000));
   app.use('/api',limiter(240,60000));
 }
+app.get('/openapi.json',(_,res)=>res.json(spec));
+app.use('/docs',swagger.serve,swagger.setup(spec,{swaggerOptions:{supportedSubmitMethods:[],validatorUrl:null}}));
+
+let running=false;
+app.post('/api/demo/race',limiter(5,60000), rateLimit({
+  windowMs:60000,limit:20,keyGenerator:()=> 'all-demo-runs',
+  message:{error:'Demo busy. Retry shortly.'}
+}),async (req,res,next)=>{
+  if (![10,25,50].includes(req.body?.count)) return res.status(400).json({error:'Choose 10, 25 or 50.'});
+  if (running) return res.status(429).json({error:'A race is already running. Try again shortly.'});
+  running=true;
+  try {
+    const results=await race(req.body.count);
+    if (!results) return res.status(503).json({error:'Redis is offline.'});
+    res.json(results);
+  } catch(err){next(err);}
+  finally {running=false;}
+});
+
 app.use('/api/auth',auth);
 app.use('/api/events',events);
 app.use('/api/bookings',bookings);
