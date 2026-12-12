@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Plus, Maximize2 } from 'lucide-react';
 
 export type Place = {
@@ -32,7 +32,7 @@ export function cheapestGroup(seats:Place[], count:number) {
 }
 
 const palette=['#e2b995','#b6aaf7','#91dede','#fde68a','#a7f3d0'];
-export default function Stadium<T extends Place>({seats,selected,disabled,onPick}:{
+function Stadium<T extends Place>({seats,selected,disabled,onPick}:{
   seats:T[];selected:number[];disabled:boolean;onPick:(seat:T)=>void
 }) {
   const [scale,zoom]=useState(1);
@@ -49,13 +49,15 @@ export default function Stadium<T extends Place>({seats,selected,disabled,onPick
   useEffect(()=>{
     const el=pane.current;
     if (!el) return;
+    let frame=0;
     const read=()=>setBox({x:el.scrollLeft/el.scrollWidth,y:el.scrollTop/el.scrollHeight,w:el.clientWidth/el.scrollWidth,h:el.clientHeight/el.scrollHeight});
     const observer=new ResizeObserver(read);
     observer.observe(el);
-    el.addEventListener('scroll',read);
+    const onScroll=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;read();});};
+    el.addEventListener('scroll',onScroll,{passive:true});
     el.scrollLeft=(el.scrollWidth-el.clientWidth)/2;
     read();
-    return ()=>{observer.disconnect();el.removeEventListener('scroll',read);};
+    return ()=>{observer.disconnect();cancelAnimationFrame(frame);el.removeEventListener('scroll',onScroll);};
   },[width,height]);
   const color=(s:Place)=>palette[categories.indexOf(s.category)%palette.length];
   const selectedKey=selected.join(',');
@@ -82,7 +84,7 @@ export default function Stadium<T extends Place>({seats,selected,disabled,onPick
         <span style={{color:palette[i%palette.length]}}>●</span> {category} ₹{seats.find(s=>s.category===category)?.price}
       </button>)}
     </div>
-    <div ref={pane} data-lenis-prevent className="arenaPane" tabIndex={0} role="region" aria-label="Seat map. Drag or scroll to pan"
+    <div ref={pane} className="arenaPane" tabIndex={0} role="region" aria-label="Seat map. Drag or scroll to pan"
       onPointerDown={e=>{
         drag.current=null;
         if(e.pointerType==='mouse' && e.button===0) drag.current={x:e.clientX,y:e.clientY,left:e.currentTarget.scrollLeft,top:e.currentTarget.scrollTop,moved:false};
@@ -140,3 +142,5 @@ export default function Stadium<T extends Place>({seats,selected,disabled,onPick
     </div>
   </div>
 }
+
+export default memo(Stadium) as typeof Stadium;

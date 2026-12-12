@@ -47,6 +47,5 @@ export default {
     '/api/bookings/webhook':{...operation('Razorpay signed raw JSON',{event:text,payload:{type:'object'}}),parameters:[{in:'header',name:'X-Razorpay-Signature',required:true,schema:text}]},
     '/api/bookings/my-bookings':{...operation('Retrieve up to 20 bookings',null,auth),parameters:[{in:'query',name:'before',schema:id}]},
     '/api/bookings/check-in':operation('Admit a group once as the owning organizer',{eventId:id,bookingRef:text},auth),
-    '/api/demo/race':operation('Run a timed, isolated Redis competition',{count:{type:'integer',enum:[10,25,50]}})
   }
 };

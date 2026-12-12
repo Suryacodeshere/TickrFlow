@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const { login, signup, loginWithData, user, loading } = useAuth();
+  const { tryRole, login, signup, loginWithData, user, loading } = useAuth();
   const router = useRouter();
 
   const handleGoogleLogin = async (googleToken: string) => {
@@ -57,10 +57,10 @@ export default function LoginPage() {
   useEffect(() => {
     if (!loading && user) {
       if (user.role === 'ORGANIZER') {
-        router.push('/dashboard');
+        router.replace('/dashboard');
       } else {
         const eventId = new URLSearchParams(window.location.search).get('event');
-        router.replace(eventId && /^\d+$/.test(eventId) ? '/events/'+eventId : '/');
+        router.replace(eventId && /^\d+$/.test(eventId) && (!user.sample||['3','4','5','6'].includes(eventId)) ? '/events/'+eventId : user.sample?'/#events':'/');
       }
     }
   }, [user, loading, router]);
@@ -118,14 +118,18 @@ export default function LoginPage() {
             {isLogin ? 'Welcome back' : 'Create account'}
           </h2>
           <p className="mt-2 text-xs text-white/50 font-light">
-            {isLogin ? 'Sign in to access your tickets and reservations' : 'Register to unlock direct primary ticketing access'}
+            {isLogin ? 'Sign in to access your tickets and reservations' : 'Create an account to book tickets'}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-3 justify-center mt-5 text-sm">
-          <Link className="mapChip" href="/demo">Attendee demo</Link>
-          <Link className="mapChip" href="/demo/organizer">Organizer demo</Link>
-        </div>
+        {isLogin&&<div className="mt-6 border-y border-white/10 py-5">
+          <p className="text-center text-sm mb-3 text-white/70">Try a demo without an account</p>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {(['ATTENDEE','ORGANIZER'] as const).map(role=><button key={role} type="button" className="mapChip" disabled={submitting} onClick={()=>{
+              try {tryRole(role);}catch{setError('Enable session storage to try the demo.');}
+            }}>Log in as {role==='ATTENDEE'?'attendee':'organizer'}</button>)}
+          </div>
+        </div>}
         {error && (
           <div className="mt-6 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs px-4 py-3 rounded-2xl">
             {error}

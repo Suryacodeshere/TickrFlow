@@ -3,7 +3,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+function guest(role:User['role']):User {
+  return {id:-1,email:'',name:role==='ATTENDEE'?'Sample attendee':'Sample organizer',role,sample:true};
+}
+
 interface User {
+  sample?:boolean;
   id: number;
   email: string;
   name: string;
@@ -12,6 +17,8 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
+  tryRole:(role:User['role'])=>void;
+  api:(url:string,init?:RequestInit)=>Promise<Response>;
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -23,6 +30,8 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
+  tryRole:()=>{},
+  api:async()=>{throw Error('Session unavailable');},
   token: null,
   loading: true,
   login: async () => {},
@@ -68,6 +77,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     const hydrate = () => {
+    let role;
+    try {role=sessionStorage.getItem('tf-role');}catch{/* Storage is unavailable. */}
+    if(role==='ATTENDEE'||role==='ORGANIZER'){
+      setUser(guest(role));
+      setToken(null);
+      setLoading(false);
+      return;
+    }
     const savedToken = localStorage.getItem('tf_token');
     const savedUser = localStorage.getItem('tf_user');
 
@@ -143,7 +160,27 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setUser(userData);
   };
 
+  const role=user?.sample?user.role:null;
+  const api=React.useCallback(async (url:string,init?:RequestInit)=>{
+    if(role){
+      const {sampleRequest}=await import('./sample');
+      return sampleRequest(role,url,init);
+    }
+    return fetch(url,init);
+  },[role]);
+
+  function tryRole(role:User['role']){
+    sessionStorage.setItem('tf-role',role);
+    setToken(null);
+    setUser(guest(role));
+  }
+
   const logout = () => {
+    if(user?.sample){
+      sessionStorage.removeItem('tf-role');
+      window.location.replace('/login');
+      return;
+    }
     localStorage.removeItem('tf_token');
     localStorage.removeItem('tf_user');
     setToken(null);
@@ -164,7 +201,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, loginWithData, signup, logout, getAuthHeaders }}>
+    <AuthContext.Provider value={{ api, tryRole, user, token, loading, login, loginWithData, signup, logout, getAuthHeaders }}>
+      {role&&<div className="text-center text-xs py-2 text-[#bdeddf] bg-[#112522]">Demo mode · Payments simulated</div>}
       {children}
     </AuthContext.Provider>
   );

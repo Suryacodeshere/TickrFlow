@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   ...(process.env.BUILD_CONTAINER === '1' ? {output:'standalone' as const} : {}),
   poweredByHeader: false,
   turbopack: { root: process.cwd() },
+  async redirects(){
+    return [{source:'/demo/:path*',destination:'/login',permanent:false}];
+  },
   async headers() {
     return [{
       source: "/:path*",

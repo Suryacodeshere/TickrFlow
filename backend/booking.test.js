@@ -32,12 +32,10 @@ test('reservation, checkout and entry on isolated Postgres', {skip:!enabled,time
     if (status) assert.equal(response.status,status,JSON.stringify(result));
     return status ? result : response.status;
   }
-  await t.test('OpenAPI paths and race isolation without Redis',async ()=>{
+  await t.test('OpenAPI paths and protected checkout',async ()=>{
     const spec=await (await fetch(new URL('/openapi.json',base))).json();
     assert.ok(spec.paths['/api/bookings/lock'].post.security.length);
     assert.equal((await fetch(new URL('/docs/',base))).status,200);
-    await api('demo/race',{id:1},{count:1000},400);
-    await api('demo/race',{id:1},{count:10},503);
   });
   const account = role => db.user.create({data:{name:'Test',email:randomUUID()+'@example.org',role,password:'disabled'}});
   const [owner,other,a,b] = await Promise.all(['ORGANIZER','ORGANIZER','ATTENDEE','ATTENDEE'].map(account));

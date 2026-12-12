@@ -29,27 +29,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Lenis Smooth Scrolling Core */
-html.lenis, html.lenis body {
-  height: auto;
-}
-
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-
-.lenis.lenis-stopped {
-  overflow: hidden;
-}
-
-.lenis.lenis-smooth iframe {
-  pointer-events: none;
-}
-
 /* RealTicket Signature Text Gradients */
 .text-gradient-peach-lilac {
   background: linear-gradient(180deg, #fed0ab 20%, #b0ade9 100%);
@@ -127,36 +106,6 @@ html.lenis, html.lenis body {
   box-shadow: 0 -10px 40px -5px rgba(215, 243, 246, 0.3);
 }
 
-/* Custom Seat Animations */
-@keyframes lockPulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0px rgba(254, 208, 171, 0.6);
-  }
-  50% {
-    transform: scale(1.05);
-    box-shadow: 0 0 0 8px rgba(254, 208, 171, 0);
-  }
-}
-
-.seat-locked-anim {
-  animation: lockPulse 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
-}
-
-/* Floating Animation */
-@keyframes subtleFloat {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.animate-subtle-float {
-  animation: subtleFloat 5s ease-in-out infinite;
-}
-
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -202,7 +151,7 @@ html.lenis, html.lenis body {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
+    animation: none !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
@@ -235,7 +184,7 @@ html.lenis, html.lenis body {
 .mapChip[aria-pressed=true] {border-color:#a7dfed;background:#25383e}
 .tfAction:hover:not(:disabled),.mapChip:hover:not(:disabled){background:#f1edf9;color:#11121b;transform:translateY(-1px)}
 .tfAction:disabled,.mapChip:disabled {opacity:.45;cursor:not-allowed}
-.arenaPane {overflow:auto;overscroll-behavior:contain;max-height:510px;user-select:none;scrollbar-width:thin;cursor:grab;
+.arenaPane {overflow:auto;overscroll-behavior-x:contain;max-height:510px;user-select:none;scrollbar-width:thin;cursor:grab;
   background:radial-gradient(ellipse at top,#18202c,#090a10 70%);border-radius:20px;border:1px solid #ffffff12}
 .arenaPane:active{cursor:grabbing}
 .arenaSeat {position:absolute;font-size:12px;font-weight:600;border:1px solid;border-bottom-width:3px;border-radius:30% 30% 42% 42%;transition:background .15s,opacity .2s}
@@ -246,4 +195,40 @@ html.lenis, html.lenis body {
  .mapChip {padding:9px 10px}
  .tfAction {padding:13px 17px}
  .arenaPane {max-height:420px}
+}
+
+.homeHero {
+  padding-block: clamp(42px,6vw,90px) 0;
+  background: radial-gradient(ellipse at 72% 58%,#102823,transparent 38%),
+              linear-gradient(100deg,black 32%,#000b),url('/realticket/desktop-right.svg') right center / auto 95% no-repeat;
+}
+.homeHero img {mask-image:linear-gradient(black 86%,transparent)}
+.story h2 {font-size:clamp(2.35rem,4.6vw,4.25rem);letter-spacing:-.05em;line-height:1.08;font-weight:300;margin-top:18px}
+.story strong,.homeHero strong {font-weight:700}
+.storySteps,.storyPair {display:grid;gap:clamp(30px,6vw,110px);padding-block:clamp(56px,8vw,124px)}
+.storyPair {align-items:center;border-bottom:1px solid #ffffff17;scroll-margin-top:78px}
+.storyCard {display:grid;align-items:center;grid-template-columns:1.55fr 1fr;gap:4%;padding:clamp(22px,4vw,56px);border-radius:32px;min-height:310px}
+.storyCard img {width:100%;height:auto;max-height:220px;object-fit:contain}
+@media(min-width:768px){
+  .storyPair {grid-template-columns:1fr 1fr}
+  .storySteps {grid-template-columns:2fr 3fr;align-items:start}
+}
+@media(min-width:768px) and (min-height:650px) and (prefers-reduced-motion:no-preference){
+  .storySteps>div:first-child {position:sticky;top:150px}
+  .storyCard {position:sticky}
+}
+@media(prefers-reduced-motion:no-preference){
+  .heroCopy {animation:arrive .4s ease-out}
+  .panelIn {animation:arrive .18s ease-out}
+  .animate-spin {animation:steadyTurn .85s linear infinite;will-change:transform}
+  .animate-spin:where(div) {animation:steadyTurn .85s linear infinite,showLoader .16s .14s backwards}
+  @keyframes showLoader {from {opacity:0}}
+  @keyframes arrive {from {opacity:.2;transform:translateY(12px)}}
+  @keyframes steadyTurn {to {transform:rotate(360deg)}}
+}
+@media(max-width:767px){
+  .storyCard {grid-template-columns:2fr 1fr;min-height:250px}
+  .homeHero {background:radial-gradient(ellipse at 63% 68%,#102823,transparent 49%)}
+  .storyCard h3 {font-size:1.45rem}
+  .storyCard p {font-size:.9rem}
 }

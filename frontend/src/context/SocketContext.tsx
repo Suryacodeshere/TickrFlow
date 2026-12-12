@@ -4,8 +4,9 @@ import { useEffect } from 'react';
 import { io } from 'socket.io-client';
 
 // Subscribe only while a seat map is mounted. Rejoin even after a transport reconnect.
-export function useInventory(url: string, id: string, refresh: () => void) {
+export function useInventory(url: string, id: string, refresh: () => void, enabled=true) {
   useEffect(() => {
+    if(!enabled)return;
     const socket = io(url, { transports: ['websocket'] });
     let pending: number | undefined;
     const schedule = () => {
@@ -28,5 +29,5 @@ export function useInventory(url: string, id: string, refresh: () => void) {
       document.removeEventListener('visibilitychange', schedule);
       socket.disconnect();
     };
-  }, [url, id, refresh]);
+  }, [url, id, refresh,enabled]);
 }

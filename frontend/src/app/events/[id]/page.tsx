@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import {cleanEvent} from '@/context/calendar';
 import { useInventory } from '@/context/SocketContext';
 import Script from 'next/script';
 import Stadium, {cheapestGroup} from '@/components/Stadium';
@@ -38,7 +39,7 @@ interface EventData {
 export default function EventBookingPage() {
   const { id } = useParams<{id:string}>();
   const router = useRouter();
-  const { user, token, loading:authLoading, getAuthHeaders, logout } = useAuth();
+  const { api, user, token, loading:authLoading, getAuthHeaders, logout } = useAuth();
 
 
   const [event, setEvent] = useState<EventData | null>(null);
@@ -64,7 +65,7 @@ export default function EventBookingPage() {
     const controller = Symbol();
     request.current = controller;
     try {
-      const response = await fetch(backendUrl+'/api/events/'+id, {
+      const response = await api(backendUrl+'/api/events/'+id, {
         headers: token ? {Authorization:'Bearer '+token} : {},signal:AbortSignal.timeout(12000)
       });
       if (!response.ok) throw new Error(response.status === 401 ? 'Please sign in again.' : 'Could not load event.');
@@ -75,8 +76,11 @@ export default function EventBookingPage() {
       setDeadline(remaining > 0 ? Date.now()+remaining : 0);
       setTimeLeft(Math.ceil(remaining/1000));
       const available = new Set(data.seats.filter(s=>!s.isLocked && s.status==='AVAILABLE').map(s=>s.id));
-      setSelectedSeatIds(prev=>own.length ? own.map(s=>s.id) : prev.filter(seat=>available.has(seat)));
-      setEvent(data);
+      setSelectedSeatIds(prev=>{
+        const next=own.length?own.map(s=>s.id):prev.filter(seat=>available.has(seat));
+        return prev.length===next.length&&prev.every((seat,i)=>seat===next[i])?prev:next;
+      });
+      setEvent(cleanEvent(data));
       setOffline(false);
     } catch (err) {
       if (controller !== request.current) return;
@@ -85,8 +89,8 @@ export default function EventBookingPage() {
     } finally {
       if (controller === request.current) setLoading(false);
     }
-  },[id,token,backendUrl,authLoading]);
-  useInventory(backendUrl,id,fetchEventDetails);
+  },[id,token,backendUrl,authLoading,api]);
+  useInventory(backendUrl,id,fetchEventDetails,!authLoading&&!user?.sample);
 
   useEffect(()=>{
     const start = window.setTimeout(fetchEventDetails,0);
@@ -128,7 +132,7 @@ export default function EventBookingPage() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const toggleSeatSelection = (seat: Seat) => {
+  const toggleSeatSelection = React.useCallback((seat: Seat) => {
     if (isLocked) return;
     if (seat.status === 'BOOKED' || (seat.isLocked && !seat.mine)) return;
 
@@ -139,15 +143,14 @@ export default function EventBookingPage() {
     setSelectedSeatIds(prev =>
       prev.includes(seat.id) ? prev.filter(id => id !== seat.id) : [...prev, seat.id]
     );
-  };
-
+  },[isLocked,selectedSeatIds]);
 
   async function updateHold(release:boolean) {
     if (!user) return router.push('/login?event='+id);
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(backendUrl+'/api/bookings/'+(release?'unlock':'lock'), {
+      const response = await api(backendUrl+'/api/bookings/'+(release?'unlock':'lock'), {
         method:'POST', headers:{'Content-Type':'application/json',...getAuthHeaders()},
         body:JSON.stringify({eventId:id,holdId,seatIds:release?lockedSeatIds:selectedSeatIds})
       });
@@ -169,7 +172,7 @@ export default function EventBookingPage() {
     setError('');
 
     try {
-      const response = await fetch(`${backendUrl}/api/bookings/order`, {
+      const response = await api(`${backendUrl}/api/bookings/order`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -235,13 +238,14 @@ export default function EventBookingPage() {
   const verifyPayment = async (orderId: string, paymentId: string, signature: string) => {
     setPaymentLoading(true);
     try {
-      const response = await fetch(`${backendUrl}/api/bookings/verify`, {
+      const response = await api(`${backendUrl}/api/bookings/verify`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...getAuthHeaders()
         },
         body: JSON.stringify({
+          ...(user?.sample?{eventId:id}:{}),
           razorpayOrderId: orderId,
           razorpayPaymentId: paymentId,
           razorpaySignature: signature
@@ -287,7 +291,7 @@ export default function EventBookingPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-black">
-        <div className="w-12 h-12 border-3 border-[#d7f3f6] border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading seats" className="w-12 h-12 border-3 border-[#d7f3f6] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
@@ -320,12 +324,12 @@ export default function EventBookingPage() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col justify-between pt-6 pb-32 lg:pb-6 px-3 sm:px-12 selection:bg-[#d7f3f6] selection:text-black">
-      {isLocked && <Script src="https://checkout.razorpay.com/v1/checkout.js" />}
+      {isLocked && !user?.sample && <Script src="https://checkout.razorpay.com/v1/checkout.js" />}
       {/* Top Header / Back Navigation */}
       <div className="max-w-[1440px] mx-auto w-full mb-8">
         <div className="flex items-center justify-between pb-6 border-b border-white/[0.08]">
           <Link
-            href="/"
+            href="/#events"
             className="px-5 py-2 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 text-white text-xs font-medium inline-flex items-center gap-2 group transition-all"
           >
             <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
@@ -379,8 +383,8 @@ export default function EventBookingPage() {
               <span className="text-white font-semibold">Selected</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-3.5 h-3.5 bg-[#fed0ab] rounded-md animate-pulse"></span>
-              <span className="text-[#fed0ab]">Reserved (Other)</span>
+              <span className="w-3.5 h-3.5 bg-[#fed0ab] rounded-md"></span>
+              <span className="text-[#fed0ab]">Reserved</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-3.5 h-3.5 bg-white/5 border border-white/10 rounded-md flex items-center justify-center text-[9px] text-white/30">x</span>
@@ -393,7 +397,7 @@ export default function EventBookingPage() {
       {/* Main Seat Grid Container */}
       <div className="max-w-[1440px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 flex-grow">
         {/* Visual Seat Map */}
-        <div className="min-w-0 lg:col-span-8 rounded-[32px] border border-white/10 bg-[#0c0c0f]/90 backdrop-blur-xl p-3 sm:p-7 flex flex-col items-center justify-between relative overflow-hidden">
+        <div className="min-w-0 lg:col-span-8 rounded-[32px] border border-white/10 bg-[#0c0c0f]/90  p-3 sm:p-7 flex flex-col items-center justify-between relative overflow-hidden">
           {closed ? <p>Sales closed</p> : !isLocked && <div className="flex flex-wrap justify-center items-center gap-3 mb-8 text-sm">
             <select aria-label="Party size" className="rounded-full p-3 bg-zinc-800" value={party} onChange={e=>setParty(Number(e.target.value))}>
               {[1,2,3,4,5,6,7,8,9,10].map(n=><option value={n} key={n}>{n} {n===1?'seat':'seats'}</option>)}
@@ -409,20 +413,20 @@ export default function EventBookingPage() {
         </div>
 
         {/* Action Panel Sidebar */}
-        <div className="lg:col-span-4 rounded-[40px] border border-white/10 bg-[#0d0d11]/95 backdrop-blur-xl p-7 sm:p-8 flex flex-col justify-between h-fit space-y-6">
+        <div className="lg:col-span-4 rounded-[40px] border border-white/10 bg-[#0d0d11]/95  p-7 sm:p-8 flex flex-col justify-between h-fit space-y-6">
           <div>
             <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
               <h3 className="text-xl font-bold text-white tracking-tight">Order Summary</h3>
               <span className="text-[10px] uppercase font-bold tracking-widest text-[#d7f3f6] bg-[#d7f3f6]/10 px-2.5 py-1 rounded-full border border-[#d7f3f6]/20">
-                Direct
+                {user?.sample?'Demo':'Direct'}
               </span>
             </div>
 
-            {/* Timer Overlay with RealTicket styling */}
+            {user?.sample&&<p className="text-xs text-white/65 mt-4">Payments are simulated. This pass is for practice only.</p>}
             {timerActive && (
               <div className="mt-5 p-4 rounded-2xl bg-[#fed0ab]/10 border border-[#fed0ab]/30 text-[#fed0ab] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Timer className="h-5 w-5 text-[#fed0ab] animate-spin" />
+                  <Timer className="h-5 w-5 text-[#fed0ab]" />
                   <div>
                     <p className="text-xs font-bold leading-none">Hold Window Open</p>
                     <p className="text-[10px] text-white/60 mt-0.5">Complete within 5 mins</p>
@@ -485,7 +489,7 @@ export default function EventBookingPage() {
                   {paymentLoading ? (
                     <div className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
                   ) : (
-                    'Proceed to Verified Payment'
+                    user?.sample?'Continue to checkout':'Proceed to Verified Payment'
                   )}
                 </button>
                 <button
@@ -502,7 +506,7 @@ export default function EventBookingPage() {
 
         {/* Mobile Sticky Floating Dock Bar (shows when seats are selected or locked) */}
         {(selectedSeatIds.length > 0 || isLocked) && (
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 p-4 bg-black/95 border-t border-white/15 backdrop-blur-2xl bottom-dock-shadow pb-safe flex items-center justify-between gap-4">
+          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 p-4 bg-black/95 border-t border-white/15  bottom-dock-shadow pb-safe flex items-center justify-between gap-4">
             <div>
               <p className="text-[10px] text-white/50 uppercase font-bold tracking-widest">
                 {timerActive ? `Hold Open (${formatTimer(timeLeft)})` : `${selectedSeats.length} Seats Selected`}
@@ -529,7 +533,7 @@ export default function EventBookingPage() {
                   {paymentLoading ? (
                     <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
                   ) : (
-                    'Pay Now'
+                    user?.sample?'Checkout':'Pay Now'
                   )}
                 </button>
               )}
@@ -540,18 +544,18 @@ export default function EventBookingPage() {
 
       {/* Simulated Payment Modal */}
       {showMockModal && mockOrderDetails && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/90 backdrop-blur-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/90 ">
           <div className="w-full max-w-md rounded-[36px] bg-[#101014] border border-white/20 p-8 text-center space-y-6 relative overflow-hidden shadow-2xl">
             <div className="w-14 h-14 rounded-full bg-[#3fe5a4]/10 border border-[#3fe5a4]/30 text-[#3fe5a4] flex items-center justify-center mx-auto">
-              <Timer className="h-7 w-7 animate-pulse" />
+              <Timer className="h-7 w-7" />
             </div>
 
             <div>
               <span className="text-[10px] uppercase font-bold tracking-widest text-[#3fe5a4] bg-[#3fe5a4]/10 border border-[#3fe5a4]/20 px-3 py-1 rounded-full">
                 Simulator
               </span>
-              <h3 className="text-2xl font-bold text-white mt-2">Checkout Simulator</h3>
-              <p className="text-xs text-white/50 mt-1">Mock payment gateway for local testing</p>
+              <h3 className="text-2xl font-bold text-white mt-2">Confirm your order</h3>
+              <p className="text-xs text-white/50 mt-1">No money will be charged.</p>
             </div>
 
             <div className="bg-white/[0.03] rounded-2xl p-4 border border-white/10 space-y-2.5 text-left text-xs">
@@ -575,7 +579,7 @@ export default function EventBookingPage() {
                 onClick={handleMockPaymentSuccess}
                 className="py-3 px-4 rounded-full bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all cursor-pointer"
               >
-                Confirm Mock Pay
+                {user?.sample?'Simulate payment':'Confirm Mock Pay'}
               </button>
               <button
                 onClick={handleMockPaymentCancel}
@@ -594,9 +598,9 @@ export default function EventBookingPage() {
 
       {/* Payment Success Overlay */}
       {paymentSuccess && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/95 backdrop-blur-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/95 ">
           <div className="w-full max-w-sm rounded-[36px] bg-[#0e0e12] border border-[#3fe5a4]/30 p-8 text-center space-y-6 shadow-2xl">
-            <div className="w-16 h-16 rounded-full bg-[#3fe5a4]/15 border border-[#3fe5a4]/30 text-[#3fe5a4] flex items-center justify-center mx-auto animate-bounce">
+            <div className="w-16 h-16 rounded-full bg-[#3fe5a4]/15 border border-[#3fe5a4]/30 text-[#3fe5a4] flex items-center justify-center mx-auto">
               <CheckCircle className="h-9 w-9" />
             </div>
 
@@ -607,7 +611,7 @@ export default function EventBookingPage() {
               </p>
             </div>
 
-            <p className="text-xs text-[#d7f3f6] animate-pulse font-medium">
+            <p className="text-xs text-[#d7f3f6] font-medium">
               Redirecting you to ticket passes...
             </p>
           </div>

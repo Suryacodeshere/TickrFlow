@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Insights, {indiaDay,type Report} from '@/components/Insights';
+import {cleanEvent} from '@/context/calendar';
 import Admission from '@/components/Admission';
 import Link from 'next/link';
 import {
@@ -22,7 +23,7 @@ interface Event extends Report {
 }
 
 export default function DashboardPage() {
-  const { user, loading, token, getAuthHeaders, logout } = useAuth();
+  const { api, user, loading, token, getAuthHeaders, logout } = useAuth();
   const router = useRouter();
 
   const [today,setToday]=useState('');
@@ -61,19 +62,19 @@ export default function DashboardPage() {
 
 
   const fetchOrganizerData = React.useCallback(async () => {
-    if (!token || user?.role !== 'ORGANIZER') return;
+    if ((!token&&!user?.sample) || user?.role !== 'ORGANIZER') return;
     try {
-      const response = await fetch(backendUrl+'/api/events/dashboard',{headers:{Authorization:'Bearer '+token}});
+      const response = await api(backendUrl+'/api/events/dashboard',{headers:token?{Authorization:'Bearer '+token}:{}});
       if (response.status === 401) { localStorage.removeItem('tf_token'); localStorage.removeItem('tf_user'); return window.location.replace('/login'); }
       if (!response.ok) throw new Error();
-      setEvents(await response.json());
+      setEvents((await response.json()).map(cleanEvent));
       setToday(indiaDay(Date.now()));
     } catch {
       setError('Could not refresh sales. Please try again.');
     } finally {
       setLoadingEvents(false);
     }
-  },[backendUrl,token,user?.role]);
+  },[api,backendUrl,token,user?.role,user?.sample]);
 
   useEffect(() => {
     const refresh = () => { if (!document.hidden) void fetchOrganizerData(); };
@@ -114,7 +115,7 @@ export default function DashboardPage() {
     };
 
     try {
-      const response = await fetch(`${backendUrl}/api/events`, {
+      const response = await api(`${backendUrl}/api/events`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -183,17 +184,18 @@ export default function DashboardPage() {
             <span className="font-medium text-2xl tracking-tighter text-white lowercase">
               tickr<span className="font-bold text-white">flow</span>
             </span>
-            <span className="text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border border-[#b0ade9]/30 bg-[#b0ade9]/10 text-[#b0ade9] ml-2">
+            <span className="hidden sm:block text-[10px] uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full border border-[#b0ade9]/30 bg-[#b0ade9]/10 text-[#b0ade9] ml-2">
               Organizer Suite
             </span>
           </Link>
 
           <div className="flex items-center gap-4">
+            <button className="text-xs text-white/75" onClick={logout}>Sign Out</button>
             <Link
-              href="/"
+              href="/#events"
               className="px-5 py-2 rounded-full border border-white/20 hover:bg-white/10 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
             >
-              <span>Public Portal</span>
+              <span>Events</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -286,7 +288,7 @@ export default function DashboardPage() {
           {loadingEvents ? (
             <div className="space-y-4">
               {[1, 2].map(n => (
-                <div key={n} className="h-28 bg-white/[0.02] rounded-[36px] border border-white/5 animate-pulse"></div>
+                <div key={n} className="h-28 bg-white/[0.02] rounded-[36px] border border-white/5"></div>
               ))}
             </div>
           ) : events.length === 0 ? (

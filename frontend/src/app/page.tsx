@@ -2,13 +2,17 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import Story from '@/components/Story';
+import {cleanEvent} from '@/context/calendar';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Calendar, MapPin, Ticket, LogOut, ArrowRight, ClipboardList,
-  Eye, X, ShieldCheck, Menu, Activity, ChartNoAxesCombined
+  Eye, X, ShieldCheck, Menu
 } from 'lucide-react';
+
+const SampleQR=dynamic(()=>import('qrcode.react').then(module=>module.QRCodeCanvas),{ssr:false});
 
 interface Event {
   id: number;
@@ -41,8 +45,6 @@ interface Booking {
   }>;
 }
 
-// Smooth cubic bezier easing curve (Apple / Awwwards standard)
-const smoothEase = [0.16, 1, 0.3, 1] as const;
 
 export default function LandingPage() {
   const [events, setEvents] = useState<Event[]>([]);
@@ -53,7 +55,7 @@ export default function LandingPage() {
   const [selectedQR, setSelectedQR] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const { user, logout, getAuthHeaders } = useAuth();
+  const { api, loading, user, logout, getAuthHeaders } = useAuth();
   const backendUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/, '');
 
 
@@ -69,24 +71,23 @@ export default function LandingPage() {
   });
 
   useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        const response = await fetch(`${backendUrl}/api/events`,{signal:AbortSignal.timeout(60000)});
-        if (response.ok) {
-          const data = await response.json();
-          setEvents(Array.isArray(data) ? data : []);
-        } else {
-          setFailed(true);
-        }
-      } catch (err) {
-        console.error('Failed to fetch events from backend:', err);
-        setFailed(true);
-      } finally {
-        setLoadingEvents(false);
+    if(loading)return;
+    let current=true;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),60000);
+    api(backendUrl+'/api/events',{signal:controller.signal}).then(async response=>{
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(current){
+        setFailed(false);
+        setEvents(data.map(cleanEvent));
       }
-    };
-    fetchEvents();
-  }, [backendUrl]);
+    }).catch(()=>{if(current)setFailed(true);}).finally(()=>{
+      clearTimeout(timer);
+      if(current)setLoadingEvents(false);
+    });
+    return ()=>{current=false;clearTimeout(timer);controller.abort();};
+  }, [api,backendUrl,loading]);
 
   const fetchMyBookings = async (before?:number) => {
     if (!user) return;
@@ -94,7 +95,7 @@ export default function LandingPage() {
     if (!before) setBookings([]);
     setLoadingBookings(true);
     try {
-      const response = await fetch(`${backendUrl}/api/bookings/my-bookings${before ? "?before="+before : ""}`, {
+      const response = await api(`${backendUrl}/api/bookings/my-bookings${before ? "?before="+before : ""}`, {
         headers: getAuthHeaders(),
       });
       if (response.status === 401) {
@@ -127,14 +128,10 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white relative overflow-x-hidden selection:bg-[#d7f3f6] selection:text-black">
+    <div className="min-h-screen bg-black text-white relative overflow-x-clip selection:bg-[#d7f3f6] selection:text-black">
 
 
-      <motion.header
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.8, ease: smoothEase }}
-        className="sticky top-0 z-50 w-full bg-black/80 backdrop-blur-md border-b border-white/[0.04]"
+      <header className="sticky top-0 z-50 w-full bg-black/95 border-b border-white/[0.04]"
       >
         <div className="max-w-[1440px] mx-auto px-4 sm:px-12 h-20 flex items-center justify-between">
 
@@ -147,9 +144,8 @@ export default function LandingPage() {
           {/* Desktop Navigation Links */}
           <div className="hidden lg:flex items-center gap-6 xl:gap-10 text-sm font-normal text-white">
             <a href="#events" className="hover:text-[#d7f3f6]">Events</a>
-            <Link href="/demo" className="hover:text-[#d7f3f6]">Attendee demo</Link>
-            <Link href="/demo/organizer" className="hover:text-[#d7f3f6]">Organizer demo</Link>
-            <Link href="/demo/race" className="hover:text-[#d7f3f6]">Seat race</Link>
+            <a href="#organizers" className="hover:text-[#d7f3f6]">Organizers</a>
+            <a href="#fans" className="hover:text-[#d7f3f6]">Fans</a>
 
             {/* User authentication & controls */}
             {user ? (
@@ -176,7 +172,7 @@ export default function LandingPage() {
                 <button
                   onClick={logout}
                   className="text-xs text-white/60 hover:text-white transition-colors cursor-pointer"
-                  title="Sign Out"
+                  aria-label="Sign Out" title="Sign Out"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -184,7 +180,7 @@ export default function LandingPage() {
             ) : (
               <Link
                 href="/login"
-                className="text-xs font-semibold px-5 py-2 rounded-full border border-white/25 hover:bg-white hover:text-black transition-all"
+                className="text-xs font-semibold px-5 py-2 rounded-full bg-white text-black hover:bg-[#d7f3f6] transition-colors"
               >
                 Sign In
               </Link>
@@ -193,6 +189,7 @@ export default function LandingPage() {
 
           {/* Mobile Hamburger Toggle */}
           <div className="flex items-center gap-3 lg:hidden">
+            {!user&&!loading&&<Link className="mapChip" href="/login">Sign In</Link>}
             {user && (
               <button
                 onClick={() => { setShowBookingsModal(true); fetchMyBookings(); }}
@@ -213,19 +210,13 @@ export default function LandingPage() {
         </div>
 
         {/* Mobile Slide-Down Menu Drawer */}
-        <AnimatePresence>
           {mobileMenuOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.3, ease: smoothEase }}
-              className="lg:hidden border-t border-white/10 bg-black/95 backdrop-blur-2xl overflow-hidden px-6 py-6 space-y-4"
+            <div
+              className="panelIn lg:hidden absolute top-full w-full border-t border-white/10 bg-black/95  overflow-hidden px-6 py-6 space-y-4"
             >
               <nav className="flex flex-col space-y-3 text-sm font-medium text-white/80">
-                <Link href="/demo">Attendee demo</Link>
-                <Link href="/demo/organizer">Organizer demo</Link>
-                <Link href="/demo/race">Seat race</Link>
+                <a href="#organizers" onClick={()=>setMobileMenuOpen(false)}>Organizers</a>
+                <a href="#fans" onClick={()=>setMobileMenuOpen(false)}>Fans</a>
                 <a
                   href="#events"
                   onClick={() => setMobileMenuOpen(false)}
@@ -271,139 +262,29 @@ export default function LandingPage() {
                   </Link>
                 )}
               </div>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
-      </motion.header>
+      </header>
 
 
-      <section className="relative w-full min-h-[72vh] flex items-center justify-center overflow-hidden py-12 lg:py-20">
-
-        {/* Background Curving Ribbon SVGs (Subtle background framing with dark radial mask to prevent text overlap) */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-          {/* Top Right Curved Ribbon */}
-          <motion.div
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 0.25, x: 0 }}
-            transition={{ duration: 1.4, ease: smoothEase }}
-            className="absolute -top-32 right-[-80px] mix-blend-screen pointer-events-none"
-          >
-            <Image width={878} height={392} src="/realticket/desktop-top.svg"
-              alt=""
-              className="w-[780px] max-w-none"
-            />
-          </motion.div>
-
-          {/* Left Flowing Ribbon */}
-          <motion.div
-            initial={{ opacity: 0, x: -50 }}
-            animate={{ opacity: 0.20, x: 0 }}
-            transition={{ duration: 1.4, ease: smoothEase }}
-            className="absolute -bottom-28 -left-40 mix-blend-screen pointer-events-none filter blur-[1px]"
-          >
-            <Image width={882} height={452} src="/realticket/desktop-left.svg"
-              alt=""
-              className="w-[720px] max-w-none"
-            />
-          </motion.div>
-
-          {/* Right Flowing Ribbon */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 0.20, scale: 1 }}
-            transition={{ duration: 1.4, delay: 0.2, ease: smoothEase }}
-            className="absolute top-[32%] -right-24 mix-blend-screen pointer-events-none"
-          >
-            <Image width={447} height={615} src="/realticket/desktop-right.svg"
-              alt=""
-              className="w-[500px] max-w-none"
-            />
-          </motion.div>
-
-          {/* Dark Radial Mask behind text */}
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_45%,rgba(0,0,0,0.96)_0%,rgba(0,0,0,0.88)_40%,rgba(0,0,0,0.3)_75%,transparent_100%)] z-[1]"></div>
-
-          {/* Dark bottom gradient fade */}
-          <div className="absolute bottom-0 left-0 right-0 h-40 bg-gradient-to-t from-black to-transparent z-[2]"></div>
-        </div>
-
-        {/* Hero Content Grid (Left Headline + Right Hand Holding iPhone) */}
-        <div className="relative z-10 max-w-[1440px] w-full mx-auto px-6 sm:px-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-
-          {/* Left Text Block */}
-          <div className="lg:col-span-7 xl:col-span-7 text-left space-y-6">
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, ease: smoothEase }}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/10 bg-white/[0.04] backdrop-blur-sm text-xs font-mono text-[#d7f3f6]"
-            >
-              <span className="w-2 h-2 rounded-full bg-[#3fe5a4] animate-pulse"></span>
-              <span>LIVE EVENTS · RESERVED SEATING</span>
-            </motion.div>
-
-            <motion.h1
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.1, ease: smoothEase }}
-              className="text-5xl sm:text-6xl xl:text-[4.75rem] font-light leading-[1.05] tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]"
-            >
-              Find your next <br />
-              <span className="text-[#d7f3f6] font-bold">live show.</span>
-            </motion.h1>
-
-            {/* Contextual to TickrFlow */}
-            <motion.p
-              initial={{ opacity: 0, y: 25 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.2, ease: smoothEase }}
-              className="text-base sm:text-lg xl:text-xl text-white/80 font-light leading-relaxed max-w-[560px] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
-            >
-              Choose seats together, check out in five minutes and show one QR ticket at the door.
-            </motion.p>
-
-            <div className="flex flex-wrap gap-3 items-center">
-              <a href="#events" className="tfAction">Explore events <ArrowRight size={17}/></a>
-              <Link href="/demo" className="tfAction secondary"><Ticket size={17}/>Try as attendee</Link>
-              <Link href="/demo/organizer" className="tfAction secondary"><ChartNoAxesCombined size={17}/>Try as organizer</Link>
-            </div>
-            <p className="text-sm text-white/60">Both demos run in this tab. No account or payment details needed.</p>
+      <section className="homeHero">
+        <div className="relative max-w-[1440px] mx-auto px-6 sm:px-12 grid lg:grid-cols-[1.25fr_1fr] items-center gap-6">
+          <div className="heroCopy space-y-6">
+            <p className="tfKicker flex items-center gap-3"><span className="w-2 h-2 bg-[#71e7c9] rounded-full"/>Live events · Reserved seating</p>
+            <h1 className="text-[clamp(3rem,6vw,5.8rem)] leading-[1.02] tracking-[-.055em] font-light">
+              Find your next <br/><strong className="text-gradient-lilac-aqua">live show.</strong>
+            </h1>
+            <p className="text-lg sm:text-xl text-white/75 max-w-md font-light">Discover shows near you, choose seats together and get one QR ticket for your group.</p>
+            <a href="#events" className="tfAction">Explore events <ArrowRight size={17}/></a>
           </div>
-
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 40 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 1.1, delay: 0.2, ease: smoothEase }}
-            className="lg:col-span-5 xl:col-span-5 flex items-center justify-center lg:justify-end relative"
-          >
-            <div className="relative w-full max-w-[420px] lg:max-w-[520px] animate-subtle-float">
-              {/* Subtle ambient neon glow behind the phone */}
-              <div className="absolute inset-0 bg-gradient-to-tr from-[#68c6f5]/25 via-[#3fe5a4]/15 to-transparent blur-3xl -z-10 rounded-full scale-90"></div>
-              <Image width={2664} height={3563} preload sizes="(max-width: 768px) 90vw, 480px" src="/realticket/handWithIphone.png"
-                alt="TickrFlow RealTicket Mobile Interface"
-                className="w-full h-auto object-contain drop-shadow-[0_30px_70px_rgba(0,0,0,0.95)]"
-              />
-            </div>
-          </motion.div>
+          <Image width={2664} height={3563} preload sizes="(max-width: 1023px) 280px, 480px"
+            src="/realticket/handWithIphone.png" alt="A concert ticket on a phone"
+            className="w-full h-auto max-w-[280px] lg:max-w-[480px] justify-self-center"/>
         </div>
       </section>
 
-      <aside className="max-w-[1344px] mx-5 xl:mx-auto rounded-[30px] border border-white/15 flex flex-wrap items-center justify-between gap-6 p-7 sm:p-10 bg-gradient-to-r from-[#211e39] to-[#0c191a]">
-        <div>
-          <p className="tfKicker flex gap-2 items-center"><Activity size={16}/> Concurrency lab</p>
-          <h2 className="text-3xl sm:text-4xl font-light mt-3">50 fans. One seat. <strong>Who gets it?</strong></h2>
-          <p className="text-sm text-white/65 mt-3">Run a live Redis race and compare it with the PostgreSQL booking benchmark.</p>
-        </div>
-        <Link className="tfAction" href="/demo/race">Run the experiment <ArrowRight size={17}/></Link>
-      </aside>
-      <section id="events" className="py-24 px-6 sm:px-12 max-w-[1440px] mx-auto scroll-mt-20">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8, ease: smoothEase }}
-          className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 border-b border-white/10 pb-6"
+      <section id="events" aria-busy={loadingEvents} className="py-14 px-6 sm:px-12 max-w-[1440px] mx-auto scroll-mt-20">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 border-b border-white/10 pb-6"
         >
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-[#d7f3f6] mb-2 inline-block">
@@ -416,18 +297,17 @@ export default function LandingPage() {
           <p className="text-xs sm:text-sm text-white/50 max-w-md font-light">
             Explore the venue map or let us find the lowest-priced seats together for your group.
           </p>
-        </motion.div>
+        </div>
 
         <div className="flex flex-wrap items-center gap-3 mb-8">
           <input type="search" aria-label="Search events" className="flex-1 min-w-48 rounded-2xl border border-white/20 bg-white/5 px-5 py-4" placeholder="Search artists, venues or cities" value={search} onChange={e=>setSearch(e.target.value)}/>
           <input type="date" aria-label="Event date" className="rounded-2xl border border-white/20 bg-white/5 px-5 py-4 [color-scheme:dark]" value={day} onChange={e=>setDay(e.target.value)}/>
           {(search || day) && <button className="px-4 text-sm text-[#d7f3f6]" onClick={()=>{setSearch('');setDay('');}}>Clear filters</button>}
         </div>
-        {failed ? <p role="alert">The live calendar is unavailable.  <button className="underline" onClick={()=>window.location.reload()}>Try again</button> or <Link href="/demo" className="underline">use the instant demo</Link>.</p> : loadingEvents ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {[1, 2].map((n) => (
-              <div key={n} className="h-96 rounded-[36px] bg-white/[0.02] border border-white/5 animate-pulse"></div>
-            ))}
+        {failed ? <p role="alert">The live calendar is unavailable. <button className="underline" onClick={()=>window.location.reload()}>Try again</button>.</p> : loadingEvents ? (
+          <div role="status" className="h-96 flex items-center justify-center gap-3 text-sm text-white/70">
+            <span aria-hidden="true" className="size-5 border-2 border-[#d7f3f6] border-t-transparent rounded-full animate-spin"/>
+            Loading shows…
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-20 rounded-[36px] border border-white/10 bg-white/[0.01]">
@@ -441,18 +321,13 @@ export default function LandingPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {filtered.map((event, idx) => (
-              <motion.div
+            {filtered.map((event) => (
+              <div
                 key={event.id}
-                initial={{ opacity: 0, y: 35 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-80px" }}
-                transition={{ duration: 0.8, delay: Math.min(idx,3) * 0.08, ease: smoothEase }}
-                whileHover={{ y: -6, borderColor: 'rgba(255,255,255,0.22)' }}
-                className="group rounded-[36px] p-8 sm:p-10 border border-white/10 bg-white/[0.02] hover:bg-white/[0.04] transition-all duration-300 flex flex-col justify-between relative overflow-hidden shadow-2xl"
+                className="group rounded-[36px] p-8 sm:p-10 border border-white/10 bg-white/[0.02] hover:bg-white/[0.04] transition-colors duration-200 flex flex-col justify-between relative overflow-hidden shadow-2xl"
               >
                 {/* Event glow accent */}
-                <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-[#d7f3f6]/10 to-transparent blur-2xl pointer-events-none"></div>
+                <div className="absolute top-0 right-0 w-64 h-64 bg-[radial-gradient(ellipse_at_top_right,#d7f3f614,transparent_70%)] pointer-events-none"></div>
 
                 <div>
                   <div className="flex items-center justify-between gap-4 mb-6">
@@ -461,7 +336,7 @@ export default function LandingPage() {
                       {event.remaining ? 'ON SALE' : 'SOLD OUT'}
                     </span>
                     <span className="text-xs text-white/40 font-mono">
-                      {event.remaining} UNSOLD
+                      {event.remaining} LEFT
                     </span>
                   </div>
 
@@ -487,10 +362,10 @@ export default function LandingPage() {
 
                 <div className="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
                   <div className="text-xs text-white/50">
-                    <span className="text-[#3fe5a4] font-medium">Live 2D Map</span> &bull; Instant Lock
+                    <span className="text-[#3fe5a4] font-medium">Reserved seating</span>
                   </div>
 
-                  <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+                  <div>
                     <Link
                       href={`/events/${event.id}`}
                       className="px-6 py-3 rounded-full bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-[#d7f3f6] transition-all flex items-center gap-2 shadow-lg"
@@ -498,15 +373,16 @@ export default function LandingPage() {
                       <span>{event.remaining ? 'Select seats' : 'View map'}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
-                  </motion.div>
+                  </div>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         )}
       </section>
 
 
+      <Story organizer={user?.role==='ORGANIZER'} signedIn={!!user}/>
       <footer className="border-t border-white/10 py-16 px-6 sm:px-12 max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-2">
           <span className="font-medium text-2xl tracking-tighter text-white lowercase">
@@ -517,29 +393,18 @@ export default function LandingPage() {
 
         <div className="flex flex-wrap justify-center items-center gap-4 sm:gap-8 text-xs text-white/60">
             <a href="#events" className="hover:text-[#d7f3f6]">Events</a>
-            <Link href="/demo" className="hover:text-[#d7f3f6]">Attendee demo</Link>
-            <Link href="/demo/organizer" className="hover:text-[#d7f3f6]">Organizer demo</Link>
-            <Link href="/demo/race" className="hover:text-[#d7f3f6]">Seat race</Link>
-          <a href={backendUrl+'/docs/'}>Swagger</a>
-          <a href="https://github.com/Suryacodeshere/TickrFlow">GitHub</a>
+            <a href="#organizers" className="hover:text-[#d7f3f6]">Organizers</a>
+            <a href="#fans" className="hover:text-[#d7f3f6]">Fans</a>
         </div>
       </footer>
 
       {/* Attendee My Tickets Modal */}
-      <AnimatePresence>
         {user && showBookingsModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4"
+          <div
+            className="fixed inset-0 z-50 bg-black/85  flex items-center justify-center p-4"
           >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              transition={{ duration: 0.35, ease: smoothEase }}
-              className="bg-[#0c0c0e] border border-white/10 rounded-[36px] max-w-2xl w-full p-8 relative max-h-[85vh] flex flex-col shadow-2xl"
+            <div
+              className="panelIn bg-[#0c0c0e] border border-white/10 rounded-[36px] max-w-2xl w-full p-8 relative max-h-[85vh] flex flex-col shadow-2xl"
             >
               <div className="flex items-center justify-between pb-6 border-b border-white/10">
                 <div className="flex items-center gap-3">
@@ -603,7 +468,7 @@ export default function LandingPage() {
                             {booking.checkedInAt ? 'ADMITTED' : booking.status}
                           </span>
                         </div>
-                        <h4 className="text-base font-normal text-white">{booking.event?.title}</h4>
+                        <h4 className="text-base font-normal text-white">{booking.event&&cleanEvent(booking.event).title}</h4>
                         <p className="text-xs text-white/70">{formatDate(booking.event.date)} · {booking.event.location}</p>
                         <p className="text-xs text-white/50">
                           {booking.seats?.map(s => s.seat ? `${s.seat.row}${s.seat.number}` : '').filter(Boolean).join(', ') || 'General Admission'} &bull; ₹{booking.totalAmount}
@@ -624,50 +489,52 @@ export default function LandingPage() {
                 )}
                 {more && !loadingBookings && bookings.length>0 && <button className="text-sm p-3" onClick={()=>fetchMyBookings(bookings.at(-1)?.id)}>Load older bookings</button>}
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
 
       {/* QR Code Presentation Modal */}
-      <AnimatePresence>
         {user && selectedQR && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/90 backdrop-blur-2xl flex items-center justify-center p-4"
+          <div
+            className="fixed inset-0 z-50 bg-black/90  flex items-center justify-center p-4"
           >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              transition={{ duration: 0.3, ease: smoothEase }}
-              className="bg-[#0e0e11] border border-white/15 rounded-[36px] max-w-sm w-full p-8 text-center relative shadow-2xl"
+            <div
+              className="panelIn bg-[#0e0e11] border border-white/15 rounded-[36px] max-w-sm w-full p-8 text-center relative shadow-2xl"
             >
               <button
-                onClick={() => setSelectedQR(null)}
+                aria-label="Close QR" onClick={() => setSelectedQR(null)}
                 className="absolute top-6 right-6 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
 
               <h3 className="text-xl font-normal text-white mb-1">Scannable Entry Pass</h3>
-              <p className="text-xs text-white/50 mb-6">Present this pass at the venue gate</p>
+              <p className="text-xs text-white/50 mb-6">{user.sample?'Demo pass · No venue entry':'Present this pass at the venue gate'}</p>
 
               <div className="bg-white p-4 rounded-3xl inline-block shadow-2xl mb-6">
+                {user.sample?<div>
+                  <SampleQR value={selectedQR} size={224} marginSize={4} title="Sample ticket QR"/>
+                  <button className="text-black underline mt-3" onClick={event=>{
+                    const canvas=event.currentTarget.parentElement?.querySelector('canvas');
+                    if(!canvas)return;
+                    const link=document.createElement('a');
+                    link.download='TickrFlow-sample.png';
+                    link.href=canvas.toDataURL();
+                    link.click();
+                  }}>Download QR ticket</button>
+                </div>:<>
                 <Image unoptimized width={224} height={224} src={selectedQR} alt="Ticket QR Pass" className="w-56 h-56 mx-auto" />
                 <a download="TickrFlow-ticket.png" className="inline-block text-black underline mt-3" href={selectedQR}>Download QR ticket</a>
+                </>}
               </div>
 
               <div className="flex items-center justify-center gap-2 text-xs text-[#3fe5a4]">
                 <ShieldCheck className="h-4 w-4" />
                 <span>Single entry for your group</span>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
 
     </div>
   );

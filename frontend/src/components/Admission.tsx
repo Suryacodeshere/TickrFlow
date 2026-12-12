@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 type Detector = new (options: {formats:string[]}) => {detect(video:HTMLVideoElement):Promise<{rawValue:string}[]>};
 
 export default function Admission({eventId,refresh}:{eventId:number;refresh:()=>void}) {
-  const {getAuthHeaders} = useAuth();
+  const {api,getAuthHeaders} = useAuth();
   const [value,setValue] = useState('');
   const [camera,setCamera] = useState(false);
   const [pending,setPending] = useState(false);
@@ -58,7 +58,7 @@ export default function Admission({eventId,refresh}:{eventId:number;refresh:()=>
       setFeedback('');
       try {
         const url=(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').trim().replace(/\/+$/,'');
-        const response=await fetch(url+'/api/bookings/check-in',{method:'POST',
+        const response=await api(url+'/api/bookings/check-in',{method:'POST',
           headers:{'Content-Type':'application/json',...getAuthHeaders()},
           body:JSON.stringify({eventId,bookingRef:value.trim()})});
         const result=await response.json();

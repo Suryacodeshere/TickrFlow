@@ -26,46 +26,56 @@ test('reserve adjacent seats, restore after reload and retrieve ticket',async ({
   await expect(page.getByText('Download QR ticket')).toBeInViewport();
 });
 
-test('private demo survives reload, updates organizer sales and admits only once',async ({page,context})=>{
+test('sample login uses normal mobile checkout, QR and organizer check-in in one tab',async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   const calls:string[]=[];
-  page.on('request',request=>{if(request.url().includes('/api/'))calls.push(request.url());});
-  await page.goto('/demo');
-  await page.getByRole('button',{name:'Zoom in'}).click();
-  await page.getByRole('button',{name:'Reset zoom'}).click();
-  await page.getByText('Find seats together').click();
-  await expect(page.locator('[data-seat][aria-pressed=true]')).toHaveCount(3);
-  const shortcut=page.getByRole('button',{name:/Review order/});
-  await expect(shortcut).toBeInViewport();
-  await shortcut.click();
-  await expect(page.getByText('Reserve for 5 minutes')).toBeInViewport();
-  await expect(shortcut).toBeHidden();
-  await page.getByText('Reserve for 5 minutes').click();
-  await expect(page.getByText(/Simulate payment/)).toBeVisible();
+  page.on('request',request=>{if(/\/api\/|checkout.razorpay/.test(request.url()))calls.push(request.url());});
+  await page.goto('/login');
+  await page.getByText('Log in as attendee').click();
+  await page.locator('#events a[href="/events/3"]').click();
+  await page.getByText('Find lowest-priced seats together').click();
+  await page.getByRole('button',{name:'Reserve',exact:true}).click();
+  await expect(page.getByText('Hold Window Open')).toBeVisible();
   await page.reload();
-  await page.getByText(/Simulate payment/).click();
-  await expect(page.getByText('Booking confirmed')).toBeVisible();
-  await page.getByText('View organizer dashboard').click();
-  await expect(page.getByText('43',{exact:true})).toBeVisible();
-  await page.getByLabel('Date range').selectOption('30');
-  await page.getByLabel('Sales metric').selectOption('orders');
-  await page.getByText('Admit group').click();
-  await expect(page.getByRole('button',{name:'Group admitted'})).toBeDisabled();
+  await page.getByRole('button',{name:'Checkout',exact:true}).click();
+  await page.getByText('Simulate payment').click();
+  await expect(page.getByText('Booking Confirmed!')).toBeVisible();
+  await page.getByRole('button',{name:'Tickets',exact:true}).click();
+  const reference=await page.getByText(/^TF-SAMPLE-/).first().innerText();
+  await page.getByText('View QR').first().click();
+  await expect(page.locator('canvas')).toBeInViewport();
   await page.reload();
-  await expect(page.getByRole('button',{name:'Group admitted'})).toBeDisabled();
-  const other=await context.newPage();
-  await other.goto('/demo/organizer');
-  await expect(other.getByText('Try as attendee')).toBeVisible();
-  await other.close();
-  await page.getByText('Reset demo').click();
-  await expect(page.getByText('Try as attendee')).toBeVisible();
+  await page.getByLabel('Toggle Navigation Menu').click();
+  await page.getByText('Sign Out').click();
+  await page.getByText('Log in as organizer').click();
+  await expect(page).toHaveURL(/dashboard$/);
+  await page.getByText(/Check in tickets/).first().click();
+  for(const message of ['Admitted · 2 seat(s)','Already admitted.']){
+    await page.getByLabel('Booking reference').first().fill(reference);
+    await page.getByRole('button',{name:'Admit group'}).first().click();
+    await expect(page.getByText(message,{exact:true})).toBeVisible();
+  }
   expect(calls).toEqual([]);
 });
 
-test('local race measures real IndexedDB conflicts',async ({page})=>{
+test('homepage and sample organizer support event creation without publication',async ({page})=>{
+  await page.goto('/');
+  await expect(page.getByText(/Seat race|Concurrency lab|Attendee demo/)).toHaveCount(0);
+  await page.getByRole('link',{name:'Organizers',exact:true}).first().click();
+  await page.getByText('Follow sales').click();
+  await expect(page.getByText(/Compare revenue/)).toBeVisible();
+  await page.getByText('Organizer sign in').click();
+  await page.getByText('Log in as organizer').click();
+  await page.getByText('Create event',{exact:true}).click();
+  await page.getByPlaceholder('e.g. Neon Horizon Festival').fill('Moonrise');
+  await page.getByPlaceholder('e.g. Grand Arena, Mumbai').fill('Main Hall');
+  await page.locator('input[type="datetime-local"]').fill('2035-12-20T19:30');
+  await page.locator('textarea').fill('A night of contemporary jazz.');
+  await page.getByText('Publish & Generate Grid').click();
+  await expect(page.getByRole('heading',{name:'Moonrise'})).toBeVisible();
+  await page.getByText('Sign Out').click();
+  await page.getByText('Log in as attendee').click();
+  await expect(page.getByRole('heading',{name:'Moonrise'})).toBeVisible();
   await page.goto('/demo/race');
-  await page.getByText('Run in browser').click();
-  await expect(page.getByText('IndexedDB',{exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:/Buyer [0-9]+ won/})).toHaveCount(1);
-  await expect(page.getByRole('button',{name:/Buyer [0-9]+ conflict/})).toHaveCount(49);
+  await expect(page).toHaveURL(/\/(#events)?$/);
 });

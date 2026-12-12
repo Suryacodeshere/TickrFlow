@@ -24,23 +24,3 @@ export function connectRedis(broadcast) {
 export function publish(id) {
   if (publisher?.isReady) void publisher.publish(channel,JSON.stringify({source,id})).catch(()=>{});
 }
-
-// Competition keys are random, server-generated and never reference ticket inventory.
-export async function race(count) {
-  if (!publisher?.isReady) return null;
-  const key='tickrflow:demo:'+randomUUID();
-  // Randomize submission order so the same buyer is not always first in the pipeline.
-  const participants=Array.from({length:count},(_,i)=>i+1);
-  for(let i=count-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1));
-    [participants[i],participants[j]]=[participants[j],participants[i]];
-  }
-  const start=performance.now();
-  const attempts=await Promise.all(participants.map(async id=>{
-    try {
-      const reply=await publisher.set(key,String(id),{NX:true,EX:30});
-      return {id,ms:Math.round((performance.now()-start)*100)/100,won:reply==='OK'};
-    } catch { return {id,ms:Math.round(performance.now()-start),error:true}; }
-  }));
-  return {engine:'Redis',attempts};
-}

@@ -4,7 +4,6 @@ import { Outfit } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 
-import SmoothScroll from '@/components/SmoothScroll';
 
 const outfit = Outfit({
   subsets: ['latin'],
@@ -25,13 +24,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className={`${outfit.variable} font-sans bg-black text-white antialiased selection:bg-[#d7f3f6] selection:text-black`}>
-        <AuthProvider>
-
-            <SmoothScroll>
-              {children}
-            </SmoothScroll>
-
-        </AuthProvider>
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

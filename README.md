@@ -2,15 +2,21 @@
 
 **Real-time event ticketing with group seat reservations, Razorpay checkout and QR check-in.**
 
-[Try as attendee](https://tickr-flow-nu.vercel.app/demo) · [Try as organizer](https://tickr-flow-nu.vercel.app/demo/organizer) · [Run a seat race](https://tickr-flow-nu.vercel.app/demo/race) · [Swagger UI](https://tickrflow.onrender.com/docs/) · [How booking works](#how-booking-works) · [Test results](#test-results) · [Run locally](#run-locally) · [Author](https://github.com/Suryacodeshere)
+[Live website](https://tickr-flow-nu.vercel.app) · [Demo login](https://tickr-flow-nu.vercel.app/login) · [Swagger UI](https://tickrflow.onrender.com/docs/) · [How booking works](#how-booking-works) · [Test results](#test-results) · [Run locally](#run-locally) · [Author](https://github.com/Suryacodeshere)
 
 **50 buyers, one seat.** In a local PostgreSQL test, 50 accounts requested the same seat concurrently. One request secured the hold, 49 received the expected HTTP 409 conflict, and none returned a server error. [See the test and assertions](backend/booking.test.js).
 
-![TickrFlow demo with a curved stage, selectable price tiers and a three-seat group](docs/seat-selection.png)
+![TickrFlow demo with a curved stage, selectable price tiers and adjacent seats](docs/seat-selection.png)
 
-**Try it in one minute.** Open the [attendee demo](https://tickr-flow-nu.vercel.app/demo), click **Find seats together**, reserve the group and simulate payment. Follow **View organizer dashboard** to see the sale and admit the group. Reset to try again. Both roles use sample data in the same browser tab. No credentials, payment details or live inventory changes are involved.
+**Try both roles in one minute**
 
-The separate [public calendar](https://tickr-flow-nu.vercel.app/#events) connects to the Express API and PostgreSQL. Sign in there to exercise server-backed reservations. The API can take a moment to wake up. The private demo works even while it starts.
+1. Open [Sign In](https://tickr-flow-nu.vercel.app/login) and select **Log in as attendee**. Pick a show, find adjacent seats, reserve and simulate payment.
+2. Open **My Tickets** and copy the booking reference. Sign out and choose **Log in as organizer** in the same tab.
+3. Open **Check in tickets** for that show. Enter the reference once to admit the group and again to see duplicate entry blocked.
+
+The demo uses the same screens as regular accounts. [Sample data](frontend/src/context/sample.ts) stays in the tab across reloads and role changes. Close the tab to end the session. No credentials, charges or changes to public inventory are involved.
+
+The [public calendar](https://tickr-flow-nu.vercel.app/#events) connects to Express and PostgreSQL. Use a regular account for server-backed bookings. The API can take a moment to wake up. Demo login works while it starts.
 
 ## What you can do
 
@@ -51,7 +57,7 @@ The following checks passed locally against an isolated database. The contention
 | Check | Observed result |
 | --- | --- |
 | [Node.js and PostgreSQL tests](backend/booking.test.js) | 10 passed, including overlapping reservations, organizer isolation, late capture, webhook replay and duplicate admission |
-| [Playwright browser tests](frontend/checkout.spec.ts) | 3 passed, covering signed-in checkout and QR retrieval, the mobile demo through organizer check-in, and the IndexedDB seat race |
+| [Playwright browser tests](frontend/checkout.spec.ts) | 3 passed, covering signed-in checkout and QR retrieval, mobile booking through organizer check-in, and sample event creation |
 | Frontend quality | Production build and TypeScript checks passed. ESLint reported zero errors and warnings. |
 
 ### Reservation latency
@@ -66,15 +72,13 @@ Three consecutive runs on 12 December 2026, each with **50 authenticated HTTP re
 
 The [test](backend/booking.test.js) measures each request from the client through JSON parsing and reports nearest-rank percentiles across all 50 responses. At this sample size p99 is the slowest response. Timings include local scheduling and token signing. No payment processing occurs in this burst.
 
-**How the interactive lab differs.** The Redis race sends one HTTP request and measures 10, 25 or 50 concurrent SET NX commands against one temporary key. A second mode races IndexedDB transactions in the browser. These exercise atomic claims independently of the PostgreSQL booking benchmark. The Redis demo limits each IP to five runs per minute and each API instance to twenty.
-
 The [GitHub Actions workflow](.github/workflows/test.yml) provisions PostgreSQL and runs the API tests, lint, production build and browser checkout on pushes and pull requests.
 
 ## Tech stack
 
 | Layer | Tools |
 | --- | --- |
-| Web | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, Framer Motion |
+| Web | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, CSS animations |
 | API | Node.js 22, Express, Socket.IO, JWT, bcrypt, Google sign-in |
 | Data | [PostgreSQL and Prisma](backend/prisma/schema.prisma), Redis Pub/Sub |
 | Payments and entry | Razorpay, QR codes, browser camera scanning with manual entry fallback |
@@ -90,7 +94,7 @@ With Docker running, start the isolated local stack from the repository root.
 docker compose up --build -d
 ```
 
-Open the [private attendee demo](http://localhost:3000/demo), [organizer dashboard demo](http://localhost:3000/demo/organizer), [seat race](http://localhost:3000/demo/race) or [Swagger UI](http://127.0.0.1:5000/docs/). The web and API ports bind to loopback. PostgreSQL and Redis stay on the Compose network. The API applies migrations to its own local database, which starts empty. Use the private demo to try sample events. Run `docker compose down` to stop the stack and retain its volume.
+Open [Sign In](http://localhost:3000/login) to try either role or explore [Swagger UI](http://127.0.0.1:5000/docs/). The web and API ports bind to loopback. PostgreSQL and Redis stay on the Compose network. The API applies migrations to its own local database, which starts empty. Use the private demo to try sample events. Run `docker compose down` to stop the stack and retain its volume.
 
 ### Native development
 
