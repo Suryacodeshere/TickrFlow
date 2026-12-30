@@ -4,7 +4,7 @@
 
 [Live website](https://tickr-flow-nu.vercel.app) · [Demo login](https://tickr-flow-nu.vercel.app/login) · [Swagger UI](https://tickrflow.onrender.com/docs/) · [How booking works](#how-booking-works) · [Test results](#test-results) · [Run locally](#run-locally) · [Author](https://github.com/Suryacodeshere)
 
-**50 buyers, one seat.** In a local PostgreSQL test, 50 accounts requested the same seat concurrently. One request secured the hold, 49 received the expected HTTP 409 conflict, and none returned a server error. [See the test and assertions](backend/booking.test.js).
+**50 requests for one seat, one successful hold.** In each of [three local runs](#reservation-latency), 50 authenticated accounts tried to reserve the same seat at once. PostgreSQL row locks allowed one hold and the other 49 requests received HTTP 409. Redis Pub/Sub and Socket.IO distribute seat map updates. [See the test and assertions](backend/booking.test.js).
 
 ![TickrFlow demo with a curved stage, selectable price tiers and adjacent seats](docs/seat-selection.png)
 
@@ -61,6 +61,8 @@ The following checks passed locally against an isolated database. The contention
 | Frontend quality | Production build and TypeScript checks passed. ESLint reported zero errors and warnings. |
 
 ### Reservation latency
+
+These results come from the [Node.js integration test](backend/booking.test.js). The separate [k6 reservation script](load-test/booking-stress.js) also targets a single seat. The [read-only k6 script](load-test.js) ramps up to 1,000 virtual users on health and event-list endpoints only. Its configuration does not establish booking capacity.
 
 Three consecutive runs on 12 December 2026, each with **50 authenticated HTTP requests for the same available seat**, against the Express API and a disposable local PostgreSQL 19 database. Node 22 ran the client and API on the same Windows machine, with a five-connection Prisma pool per process. Redis notifications and rate limits were disabled for this test.
 
