@@ -4,7 +4,7 @@
 
 [Live website](https://tickr-flow-nu.vercel.app) · [Demo login](https://tickr-flow-nu.vercel.app/login) · [Swagger UI](https://tickrflow.onrender.com/docs/) · [How booking works](#how-booking-works) · [Test results](#test-results) · [Run locally](#run-locally) · [Author](https://github.com/Suryacodeshere)
 
-**50 requests for one seat, one successful hold.** In each of [three local runs](#reservation-latency), 50 authenticated accounts tried to reserve the same seat at once. PostgreSQL row locks allowed one hold and the other 49 requests received HTTP 409. Redis Pub/Sub and Socket.IO distribute seat map updates. [See the test and assertions](backend/booking.test.js).
+**One seat, 1,100 virtual users.** In each of [three local k6 runs](#single-seat-k6-benchmark), requests sent over three seconds produced one hold and 1,099 expected HTTP 409 conflicts. See the [50-account integration test](backend/booking.test.js) for the automated check.
 
 ![TickrFlow demo with a curved stage, selectable price tiers and adjacent seats](docs/seat-selection.png)
 
@@ -60,9 +60,25 @@ The following checks passed locally against an isolated database. The contention
 | [Playwright browser tests](frontend/checkout.spec.ts) | 3 passed, covering signed-in checkout and QR retrieval, mobile booking through organizer check-in, and sample event creation |
 | Frontend quality | Production build and TypeScript checks passed. ESLint reported zero errors and warnings. |
 
+### Single-seat k6 benchmark
+
+On 13 December 2026, **1,100 virtual users** each requested the same seat over about three seconds in each of three local runs. Each run used a fresh event and seat on the same server, with synthetic accounts and warmed connections. Redis and rate limiting were disabled.
+
+| Run | Dispatch window | Successful holds | HTTP 409 conflicts | Unexpected errors |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 2.997 s | 1 | 1,099 | 0 |
+| 2 | 2.998 s | 1 | 1,099 | 0 |
+| 3 | 2.998 s | 1 | 1,099 | 0 |
+
+After each run, the database showed the winning account as the holder. The [booking transaction](backend/src/controllers/bookingController.js) locks the seat row and conditionally updates it. A competing request that finds an active hold receives HTTP 409.
+
+**What the numbers mean.** The dispatch window measures how long k6 took to send the requests. It does not measure response time. The test covered temporary holds only. A separate 32 ms burst produced 223 unexpected results, so the arrival pattern matters.
+
+The table summarizes the local benchmark report. The [checked-in k6 script](load-test/booking-stress.js) uses 50 virtual users. The [50-account latency results](#reservation-latency) below come from a separate Node.js test.
+
 ### Reservation latency
 
-These results come from the [Node.js integration test](backend/booking.test.js). The separate [k6 reservation script](load-test/booking-stress.js) also targets a single seat. The [read-only k6 script](load-test.js) ramps up to 1,000 virtual users on health and event-list endpoints only. Its configuration does not establish booking capacity.
+These results come from the [Node.js integration test](backend/booking.test.js). The [read-only k6 script](load-test.js) ramps up to 1,000 virtual users on health and event-list endpoints only. Its configuration does not establish booking capacity.
 
 Three consecutive runs on 12 December 2026, each with **50 authenticated HTTP requests for the same available seat**, against the Express API and a disposable local PostgreSQL 19 database. Node 22 ran the client and API on the same Windows machine, with a five-connection Prisma pool per process. Redis notifications and rate limits were disabled for this test.
 
